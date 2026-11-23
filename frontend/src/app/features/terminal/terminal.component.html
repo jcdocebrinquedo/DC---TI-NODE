@@ -1,0 +1,111 @@
+<div class="page-container">
+
+  <!-- GRUPO 1: CABEÇALHO -->
+  <div class="group-panel">
+    <div class="page-header">
+      <div class="header-main">
+        <div class="page-title-icon terminal-icon-bg">
+          <mat-icon>terminal</mat-icon>
+        </div>
+        <div class="page-title-box">
+          <h1>Terminal Integrado (CMD & PowerShell)</h1>
+          <div class="page-subtitle">
+            Console interativo embutido na aplicação com execução direta em modo Administrador
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="admin-status-pill" [ngClass]="activeTab?.elevated !== false ? 'elevated' : 'standard'">
+          <mat-icon>{{ activeTab?.elevated !== false ? 'verified_user' : 'gpp_maybe' }}</mat-icon>
+          <span>{{ activeTab?.elevated !== false ? 'Administrador' : 'Usuário Padrão' }}</span>
+        </span>
+
+        <button type="button" class="btn-outline" (click)="novaAba('cmd')">
+          <mat-icon>terminal</mat-icon>
+          <span>+ Nova Aba CMD</span>
+        </button>
+
+        <button type="button" class="btn-primary" (click)="novaAba('powershell')">
+          <mat-icon>code</mat-icon>
+          <span>+ Nova Aba PowerShell</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRUPO 2: ÁREA DO TERMINAL INTEGRADO (EXPANDE VERTICALMENTE) -->
+  <div class="group-panel panel-expand terminal-panel">
+    <!-- Barra de Abas -->
+    <div class="terminal-tabs-bar">
+      <div class="tabs-list">
+        <button type="button" *ngFor="let tab of tabs" class="terminal-tab"
+          [class.active]="tab.sessionId === activeTab?.sessionId"
+          (click)="selecionarAba(tab.sessionId)">
+          <mat-icon class="tab-shell-icon">{{ tab.shell === 'cmd' ? 'terminal' : 'code' }}</mat-icon>
+          <span>{{ tab.title }}</span>
+          <span class="tab-closed-tag" *ngIf="tab.closed">(encerrado)</span>
+          <span class="tab-close-btn" (click)="fecharAba($event, tab.sessionId)" title="Fechar aba">
+            <mat-icon>close</mat-icon>
+          </span>
+        </button>
+      </div>
+
+      <div class="tabs-tools" *ngIf="activeTab">
+        <button type="button" class="btn-ghost btn-sm" (click)="copiarSaida()" title="Copiar saída do terminal">
+          <mat-icon>content_copy</mat-icon>
+          <span>Copiar</span>
+        </button>
+        <button type="button" class="btn-ghost btn-sm" (click)="limparTela()" title="Limpar saída (Ctrl+L)">
+          <mat-icon>cleaning_services</mat-icon>
+          <span>Limpar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Atalhos Rápidos de Diagnóstico -->
+    <div class="terminal-quick-bar" *ngIf="activeTab && !activeTab.closed">
+      <span class="quick-bar-label">Atalhos:</span>
+      <button type="button" class="quick-cmd-chip" *ngFor="let qc of quickCommands" (click)="executarAtalho(qc)">
+        {{ qc }}
+      </button>
+    </div>
+
+    <!-- Estado Vazio -->
+    <div class="terminal-empty-state" *ngIf="tabs.length === 0">
+      <mat-icon>terminal</mat-icon>
+      <p>Nenhuma aba de terminal aberta.</p>
+      <div class="empty-actions">
+        <button type="button" class="btn-outline" (click)="novaAba('cmd')">
+          <mat-icon>terminal</mat-icon>
+          <span>Abrir CMD (Admin)</span>
+        </button>
+        <button type="button" class="btn-primary" (click)="novaAba('powershell')">
+          <mat-icon>code</mat-icon>
+          <span>Abrir PowerShell (Admin)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Console Interativo -->
+    <div class="terminal-console" *ngIf="activeTab as tab" (click)="focusInput()">
+      <div class="terminal-output" #outputViewport>
+        <pre *ngFor="let line of tab.lines" class="output-chunk" [ngClass]="'stream-' + line.stream">{{ line.text }}</pre>
+      </div>
+
+      <form class="terminal-input-row" (ngSubmit)="executarComando()">
+        <span class="prompt-prefix">{{ tab.shell === 'powershell' ? 'PS>' : 'CMD>' }}</span>
+        <input #cmdInput type="text" [(ngModel)]="commandInput" name="commandInput"
+          (keydown)="onKeyDown($event)"
+          [disabled]="tab.closed"
+          [placeholder]="tab.closed ? 'Sessão encerrada. Abra uma nova aba acima.' : 'Digite um comando e pressione Enter (setas ↑/↓ para histórico)...'"
+          autocomplete="off" spellcheck="false" class="terminal-input" />
+        <button type="submit" class="btn-primary btn-sm" [disabled]="tab.closed">
+          <mat-icon>keyboard_return</mat-icon>
+          <span>Executar</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+</div>

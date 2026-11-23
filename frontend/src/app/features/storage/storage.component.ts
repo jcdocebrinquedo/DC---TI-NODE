@@ -53,5 +53,12 @@ export class StorageComponent implements OnInit {
         }
       });
   }
+
+  getHealthPercent(disk: { wear_level_percent?: number | null; health_score?: number }): number {
+    if (disk.wear_level_percent !== null && disk.wear_level_percent !== undefined) {
+      return Math.max(0, Math.min(100, Math.round(100 - disk.wear_level_percent)));
+    }
+    return Math.max(0, Math.min(100, Math.round(disk.health_score ?? 100)));
+  }
 }
 

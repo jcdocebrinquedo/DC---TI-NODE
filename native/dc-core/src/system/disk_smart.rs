@@ -503,31 +503,8 @@ pub fn scan_disks_smart() -> Result<DiskSmartReport, String> {
             // NVMe fallback removido para evitar falso 100%
         }
 
-        // Calcula o Score individual do disco (0 a 100)
-        let mut health_score: i32 = 100;
-        if predict_failure {
-            health_score -= 70;
-            has_critical_failure = true;
-            summary_notes.push(format!(
-                "ALERTA CRÍTICO: Disco #{} ({}) reportou falha iminente via SMART!",
-                index, model
-            ));
-        }
-        if let Some(realloc) = reallocated_sectors {
-            if realloc > 0 {
-                let penalty = (realloc as i32 * 3).min(35);
-                health_score -= penalty;
-                summary_notes.push(format!(
-                    "Disco #{} ({}) possui {} setores realocados (Bad Blocks físicos).",
-                    index, model, realloc
-                ));
-            }
-        }
-        if let Some(wear) = wear_level_percent {
-            // Em SSDs e NVMe, a pontuação de saúde reflete diretamente a vida útil restante das células
-            // Se o desgaste for 16% (ex: Life 84%), a saúde física real é 84%.
-            let wear_penalty = wear as i32;
-            health_score -= wear_penalty;
+        let final_score: u8 = if let Some(wear) = wear_level_percent {
+            // Regra: Saúde (%) = 100% - Desgaste Flash (%)
             if wear >= 80 {
                 summary_notes.push(format!(
                     "Disco #{} ({}) apresenta desgaste elevado de células ({}% consumido).",
@@ -539,23 +516,45 @@ pub fn scan_disks_smart() -> Result<DiskSmartReport, String> {
                     index, model, wear
                 ));
             }
+            (100 - wear as i32).clamp(0, 100) as u8
+        } else {
+            let mut health_score: i32 = 100;
+            if predict_failure {
+                health_score -= 70;
+                has_critical_failure = true;
+                summary_notes.push(format!(
+                    "ALERTA CRÍTICO: Disco #{} ({}) reportou falha iminente via SMART!",
+                    index, model
+                ));
+            }
+            if let Some(realloc) = reallocated_sectors {
+                if realloc > 0 {
+                    let penalty = (realloc as i32 * 3).min(35);
+                    health_score -= penalty;
+                    summary_notes.push(format!(
+                        "Disco #{} ({}) possui {} setores realocados (Bad Blocks físicos).",
+                        index, model, realloc
+                    ));
+                }
+            }
+            health_score.clamp(0, 100) as u8
+        };
+
+        if predict_failure && wear_level_percent.is_some() {
+            has_critical_failure = true;
+            summary_notes.push(format!(
+                "ALERTA CRÍTICO: Disco #{} ({}) reportou falha iminente via SMART!",
+                index, model
+            ));
         }
         if let Some(temp) = temperature_celsius {
             if temp >= 65 {
-                health_score -= 20;
                 summary_notes.push(format!(
                     "Disco #{} ({}) operando em temperatura crítica ({} °C).",
                     index, model, temp
                 ));
-            } else if temp >= 55 {
-                health_score -= 10;
             }
         }
-        if is_ssd && !trim_enabled {
-            health_score -= 5;
-        }
-
-        let final_score = health_score.clamp(0, 100) as u8;
         let health_verdict = match final_score {
             85..=100 => "Saudável (Excelente)".to_string(),
             65..=84 => "Bom (Atenção Moderada)".to_string(),

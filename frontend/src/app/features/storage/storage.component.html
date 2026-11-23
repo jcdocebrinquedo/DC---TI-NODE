@@ -75,7 +75,7 @@
             <th>Modelo & Interface</th>
             <th>Tipo</th>
             <th>Capacidade</th>
-            <th>Saúde / Score</th>
+            <th>Saúde</th>
             <th>Temperatura</th>
             <th>Desgaste Flash</th>
             <th>Horas Ligado</th>
@@ -95,8 +95,8 @@
             </td>
             <td class="font-mono">{{ d.size_gb.toFixed(2) }} GB</td>
             <td>
-              <span class="badge" [ngClass]="d.health_score >= 80 ? 'badge-success' : (d.health_score >= 60 ? 'badge-warning' : 'badge-danger')">
-                {{ d.health_score }}/100 — {{ d.health_verdict }}
+              <span class="badge tabular" [ngClass]="getHealthPercent(d) >= 80 ? 'badge-success' : (getHealthPercent(d) >= 60 ? 'badge-warning' : 'badge-danger')">
+                {{ getHealthPercent(d) }}%
               </span>
             </td>
             <td class="font-mono">

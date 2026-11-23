@@ -6,6 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize } from 'rxjs';
 import { DashboardService, FullDiagnosticReport } from './dashboard.service';
 import { TabPreloaderService } from '../../core/services/tab-preloader.service';
+import { ToastService } from '../../shared/services/toast.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -21,6 +22,7 @@ export class DashboardComponent implements OnInit {
   constructor(
     private dashboardService: DashboardService,
     private preloader: TabPreloaderService,
+    private toast: ToastService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -45,10 +47,12 @@ export class DashboardComponent implements OnInit {
       .subscribe({
         next: (res) => {
           this.report = res.data;
+          this.toast.success('Auditoria atualizada', `Score atual: ${res.data.machine_score}/100`);
           this.cdr.detectChanges();
         },
         error: (err) => {
           console.error('Falha ao coletar diagnóstico:', err);
+          this.toast.error('Falha na auditoria', 'Não foi possível coletar os dados do sistema.');
           this.cdr.detectChanges();
         }
       });
@@ -59,6 +63,12 @@ export class DashboardComponent implements OnInit {
     if (score >= 75) return '#3b82f6';
     if (score >= 50) return '#f59e0b';
     return '#ef4444';
+  }
+
+  getScoreDashOffset(score: number): number {
+    const circumference = 2 * Math.PI * 42; // r = 42
+    const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+    return circumference - (clamped / 100) * circumference;
   }
 }
 

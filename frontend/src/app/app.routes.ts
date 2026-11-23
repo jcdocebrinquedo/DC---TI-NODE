@@ -9,11 +9,13 @@ import { EmailComponent } from './features/email/email.component';
 import { ServiceOrderComponent } from './features/service-order/service-order.component';
 import { AiAssistantComponent } from './features/ai-assistant/ai-assistant.component';
 import { ToolkitComponent } from './features/toolkit/toolkit.component';
+import { TerminalComponent } from './features/terminal/terminal.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'dashboard', component: DashboardComponent },
   { path: 'ai-assistant', component: AiAssistantComponent },
+  { path: 'terminal', component: TerminalComponent },
   { path: 'toolkit', component: ToolkitComponent },
   { path: 'hostname', component: HostnameComponent },
   { path: 'users', component: UsersComponent },

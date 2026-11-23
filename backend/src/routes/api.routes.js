@@ -6,6 +6,9 @@ const fs = require('node:fs');
 const { validateHostname } = require('../validators/hostname.validator');
 const { sessionStore } = require('../services/session.service');
 const { adminElevationService } = require('../services/admin-elevation.service');
+const { inputControlService } = require('../services/input-control.service');
+const { terminalService } = require('../services/terminal.service');
+const { normalizeDiskSmartHealth } = require('../services/diagnostic.service');
 const { networkDoctorService } = require('../services/network-doctor.service');
 const { softwareOptimizerService } = require('../services/software-optimizer.service');
 const { helpdeskToolkitService } = require('../services/helpdesk-toolkit.service');
@@ -96,6 +99,75 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     }
   });
 
+  // --- CONTROLE DE MOUSE / TECLADO (GUI ON/OFF) ---
+  router.get('/system/input-control-status', (req, res) => {
+    res.json({ ok: true, data: { enabled: inputControlService.isEnabled() } });
+  });
+
+  router.post('/system/input-control-toggle', (req, res) => {
+    const enabled = inputControlService.toggle();
+    sessionStore.addAction(`Controle de Mouse/Teclado (GUI) pela IA alterado para: ${enabled ? 'ON (Controle Total)' : 'OFF (Somente Comandos)'}`);
+    res.json({ ok: true, data: { enabled } });
+  });
+
+  router.post('/system/input-control-set', (req, res) => {
+    const enabled = inputControlService.setEnabled(Boolean(req.body?.enabled));
+    sessionStore.addAction(`Controle de Mouse/Teclado (GUI) pela IA definido como: ${enabled ? 'ON' : 'OFF'}`);
+    res.json({ ok: true, data: { enabled } });
+  });
+
+  router.post('/system/open-terminal', async (req, res, next) => {
+    try {
+      const shell = req.body?.shell === 'powershell' ? 'powershell' : 'cmd';
+      const asAdmin = req.body?.asAdmin !== false;
+      const count = req.body?.count;
+      const result = await adminElevationService.openTerminal(shell, { asAdmin, count });
+      if (!result.success) {
+        return res.status(400).json({
+          ok: false,
+          error: { message: result.error || 'Não foi possível abrir o terminal solicitado.' }
+        });
+      }
+      sessionStore.addAction(
+        `Terminal ${shell === 'powershell' ? 'PowerShell' : 'CMD'} aberto${asAdmin ? ' como Administrador' : ''} (${result.count}x).`
+      );
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // --- TERMINAL INTEGRADO (CMD & POWERSHELL NA APLICAÇÃO) ---
+  router.post('/terminal/sessions', (req, res) => {
+    const shell = req.body?.shell === 'cmd' ? 'cmd' : 'powershell';
+    const cwd = typeof req.body?.cwd === 'string' && req.body.cwd.trim() ? req.body.cwd.trim() : undefined;
+    const session = terminalService.createSession({ shell, cwd });
+    sessionStore.addAction(
+      `Sessão de Terminal Integrado iniciada: ${shell === 'cmd' ? 'CMD' : 'PowerShell'} (${session.elevated ? 'Administrador' : 'Padrão'}).`
+    );
+    res.json({ ok: true, data: session });
+  });
+
+  router.get('/terminal/sessions/:sessionId/stream', (req, res) => {
+    const ok = terminalService.subscribe(req.params.sessionId, res);
+    if (!ok) {
+      res.status(404).json({ ok: false, error: { message: 'Sessão de terminal não encontrada.' } });
+    }
+  });
+
+  router.post('/terminal/sessions/:sessionId/input', (req, res) => {
+    const result = terminalService.sendInput(req.params.sessionId, req.body?.input ?? '');
+    if (!result.ok) {
+      return res.status(400).json({ ok: false, error: { message: result.error } });
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/terminal/sessions/:sessionId', (req, res) => {
+    const closed = terminalService.closeSession(req.params.sessionId);
+    res.json({ ok: true, data: { closed } });
+  });
+
   // --- HOSTNAME ---
   router.get('/system/hostname', async (req, res, next) => {
     try {
@@ -122,7 +194,7 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
   // --- DISCOS E SMART ---
   router.get('/system/disks/smart', async (req, res, next) => {
     try {
-      const smart = await bridge.call('system.disk.smart');
+      const smart = normalizeDiskSmartHealth(await bridge.call('system.disk.smart'));
       res.json({ ok: true, data: smart });
     } catch (e) {
       next(e);
@@ -134,6 +206,18 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     try {
       const users = await bridge.call('system.users.list');
       res.json({ ok: true, data: users });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/system/users/create', async (req, res, next) => {
+    try {
+      const result = await userManagementService.createUser(req.body || {});
+      sessionStore.addAction(
+        `Criação de conta local '${result.username}'${result.is_admin ? ' (Administrador)' : ''}.`
+      );
+      res.json({ ok: true, data: result });
     } catch (e) {
       next(e);
     }
@@ -460,6 +544,47 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
       }
       const response = await aiAgentService.chat({ messages });
       res.json({ ok: true, data: response });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/ai/abort', (req, res) => {
+    const aborted = inputControlService.abortAllActive();
+    res.json({ ok: true, data: { aborted } });
+  });
+
+  router.post('/ai/gui-approval', async (req, res, next) => {
+    try {
+      const { approvalId, approved } = req.body || {};
+      if (!approvalId) {
+        return res.status(400).json({ ok: false, error: { message: 'approvalId é obrigatório.' } });
+      }
+      const response = await aiAgentService.resolveGuiApproval(approvalId, Boolean(approved));
+      res.json({ ok: true, data: response });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.get('/ai/history', async (req, res, next) => {
+    try {
+      const result = await aiAgentService.getChatHistory({
+        page: req.query.page,
+        limit: req.query.limit,
+        onlyApp: req.query.onlyApp,
+        search: req.query.search
+      });
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.get('/ai/history/:sessionId', async (req, res, next) => {
+    try {
+      const result = await aiAgentService.getChatHistorySession(req.params.sessionId);
+      res.json({ ok: true, data: result });
     } catch (e) {
       next(e);
     }

@@ -6,6 +6,19 @@ const { formatLocalDateTime } = require('../utils/local-date');
 
 const execAsync = promisify(exec);
 
+function normalizeDiskSmartHealth(smart) {
+  if (!smart || !Array.isArray(smart.disks)) return smart;
+  for (const disk of smart.disks) {
+    if (disk && disk.wear_level_percent !== null && disk.wear_level_percent !== undefined) {
+      const wear = Number(disk.wear_level_percent);
+      if (Number.isFinite(wear)) {
+        disk.health_score = Math.max(0, Math.min(100, Math.round(100 - wear)));
+      }
+    }
+  }
+  return smart;
+}
+
 /**
  * Port do algoritmo de pontuação e recomendações analíticas de analyzer.rs
  * Avalia Saúde do Sistema de 0 a 100 com base em Hardware, Discos SMART, Bateria e Event Viewer.
@@ -28,14 +41,14 @@ class DiagnosticService {
     ]);
 
     const hardware = hwResult.status === 'fulfilled' ? hwResult.value : null;
-    const diskSmart = smartResult.status === 'fulfilled' ? smartResult.value : {
+    const diskSmart = normalizeDiskSmartHealth(smartResult.status === 'fulfilled' ? smartResult.value : {
       disks: [],
       overall_status: 'Indisponível',
       has_critical_failure: false,
       trim_enabled: true,
       summary_notes: [smartResult.reason?.message || 'Falha ao obter SMART'],
       collected_at_local: formatLocalDateTime()
-    };
+    });
     const battery = batResult.status === 'fulfilled' ? batResult.value : { is_present: false };
     const shutdownAnalysis = evtResult.status === 'fulfilled' ? evtResult.value : {
       normal_shutdowns_count: 0,
@@ -283,5 +296,5 @@ class DiagnosticService {
   }
 }
 
-module.exports = { DiagnosticService };
+module.exports = { DiagnosticService, normalizeDiskSmartHealth };
 

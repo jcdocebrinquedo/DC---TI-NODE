@@ -182,6 +182,92 @@ class UserManagementService {
     }
     return parsed;
   }
+
+  async createUser({ username, full_name = '', password = '', description = '', is_admin = false, password_never_expires = true } = {}) {
+    const clean = (username || '').trim();
+    if (!clean) {
+      throw validationError('O nome de usuário é obrigatório.');
+    }
+    if (clean.length > 20) {
+      throw validationError('O nome de usuário no Windows não pode exceder 20 caracteres.');
+    }
+    if (/[/\\[\]:;|<>+=,?*@"]/.test(clean) || clean.endsWith('.')) {
+      throw validationError('O nome de usuário contém caracteres inválidos (/ \\ [ ] : ; | < > + = , ? * @ ").');
+    }
+    if (PROTECTED_SYSTEM_ACCOUNTS.has(clean.toLowerCase())) {
+      throw validationError(`Não é permitido criar uma conta com o nome reservado '${clean}'.`);
+    }
+
+    const userB64 = Buffer.from(clean, 'utf8').toString('base64');
+    const fullB64 = Buffer.from(String(full_name || '').trim(), 'utf8').toString('base64');
+    const descB64 = Buffer.from(String(description || '').trim(), 'utf8').toString('base64');
+    const passB64 = Buffer.from(String(password || ''), 'utf8').toString('base64');
+    const hasPass = String(password || '').length > 0 ? '$true' : '$false';
+    const isAdminFlag = is_admin ? '$true' : '$false';
+    const pwdNeverExpires = password_never_expires !== false ? '$true' : '$false';
+
+    const ps = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $u = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${userB64}'))
+      $full = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${fullB64}'))
+      $desc = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${descB64}'))
+      $pwdPlain = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${passB64}'))
+
+      if (Get-LocalUser -Name $u -ErrorAction SilentlyContinue) {
+        [PSCustomObject]@{ ok = $false; error = "Já existe um usuário local chamado '$u'." } | ConvertTo-Json -Compress
+        exit 0
+      }
+
+      try {
+        $params = @{
+          Name = $u
+          PasswordNeverExpires = ${pwdNeverExpires}
+          ErrorAction = 'Stop'
+        }
+        if ($full) { $params['FullName'] = $full }
+        if ($desc) { $params['Description'] = $desc }
+        if (${hasPass}) {
+          $params['Password'] = (ConvertTo-SecureString -String $pwdPlain -AsPlainText -Force)
+        } else {
+          $params['NoPassword'] = $true
+        }
+
+        New-LocalUser @params | Out-Null
+
+        # Resolve grupo padrão Usuários (SID S-1-5-32-545) e Administradores (SID S-1-5-32-544) independentemente do idioma do Windows
+        $usersGrp = (Get-LocalGroup -SID 'S-1-5-32-545' -ErrorAction SilentlyContinue).Name
+        $adminsGrp = (Get-LocalGroup -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue).Name
+
+        if ($usersGrp) {
+          Add-LocalGroupMember -Group $usersGrp -Member $u -ErrorAction SilentlyContinue
+        }
+        if (${isAdminFlag} -and $adminsGrp) {
+          Add-LocalGroupMember -Group $adminsGrp -Member $u -ErrorAction Stop
+        }
+
+        [PSCustomObject]@{
+          ok = $true
+          username = $u
+          full_name = $full
+          is_admin = ${isAdminFlag}
+        } | ConvertTo-Json -Compress
+      } catch {
+        [PSCustomObject]@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
+      }
+    `;
+
+    const { stdout } = await runPs(ps);
+    const parsed = JSON.parse(stdout.trim());
+    if (!parsed.ok) {
+      throw validationError(parsed.error || 'Falha ao criar conta de usuário local.');
+    }
+
+    const groups = await this.getUserGroups(clean).catch(() => []);
+    return {
+      ...parsed,
+      groups
+    };
+  }
 }
 
 const userManagementService = new UserManagementService();

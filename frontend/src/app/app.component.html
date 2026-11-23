@@ -34,8 +34,16 @@
       </button>
     </div>
 
+    <div class="sidebar-quick-search">
+      <button type="button" class="btn-palette-trigger" (click)="paletteOpen = true">
+        <mat-icon>search</mat-icon>
+        <span>Busca Rápida</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+
     <nav class="nav-menu">
-      <div class="nav-section-title">Módulos do Sistema</div>
+      <div class="nav-section-title">Operação</div>
 
       <div class="nav-entry">
         <a routerLink="/dashboard" routerLinkActive="active" class="nav-item" (click)="closeMobileMenu()">
@@ -59,30 +67,16 @@
       </div>
 
       <div class="nav-entry">
-        <a routerLink="/hostname" routerLinkActive="active" class="nav-item"
-           [class.nav-locked]="preloader.isLoading('hostname')"
-           (click)="onNavClick($event, 'hostname')">
-          <mat-icon class="nav-icon">badge</mat-icon>
+        <a routerLink="/terminal" routerLinkActive="active" class="nav-item" (click)="closeMobileMenu()">
+          <mat-icon class="nav-icon">terminal</mat-icon>
           <div class="nav-labels">
-            <span class="nav-name">Hostname</span>
-            <span class="nav-desc">Registro e DNS</span>
+            <span class="nav-name">Terminal (Admin)</span>
+            <span class="nav-desc">CMD e PowerShell</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('hostname')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('hostname')"></mat-progress-bar>
       </div>
 
-      <div class="nav-entry">
-        <a routerLink="/users" routerLinkActive="active" class="nav-item"
-           [class.nav-locked]="preloader.isLoading('users')"
-           (click)="onNavClick($event, 'users')">
-          <mat-icon class="nav-icon">manage_accounts</mat-icon>
-          <div class="nav-labels">
-            <span class="nav-name">Usuários Locais</span>
-            <span class="nav-desc">Gerenciamento NetAPI</span>
-          </div>
-        </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('users')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('users')"></mat-progress-bar>
-      </div>
+      <div class="nav-section-title nav-section-spaced">Diagnóstico & Reparo</div>
 
       <div class="nav-entry">
         <a routerLink="/storage" routerLinkActive="active" class="nav-item"
@@ -133,6 +127,34 @@
         <mat-progress-bar *ngIf="preloader.isLoading('toolkit')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('toolkit')"></mat-progress-bar>
       </div>
 
+      <div class="nav-section-title nav-section-spaced">Gestão & Documentação</div>
+
+      <div class="nav-entry">
+        <a routerLink="/hostname" routerLinkActive="active" class="nav-item"
+           [class.nav-locked]="preloader.isLoading('hostname')"
+           (click)="onNavClick($event, 'hostname')">
+          <mat-icon class="nav-icon">badge</mat-icon>
+          <div class="nav-labels">
+            <span class="nav-name">Hostname</span>
+            <span class="nav-desc">Registro e DNS</span>
+          </div>
+        </a>
+        <mat-progress-bar *ngIf="preloader.isLoading('hostname')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('hostname')"></mat-progress-bar>
+      </div>
+
+      <div class="nav-entry">
+        <a routerLink="/users" routerLinkActive="active" class="nav-item"
+           [class.nav-locked]="preloader.isLoading('users')"
+           (click)="onNavClick($event, 'users')">
+          <mat-icon class="nav-icon">manage_accounts</mat-icon>
+          <div class="nav-labels">
+            <span class="nav-name">Usuários Locais</span>
+            <span class="nav-desc">Gerenciamento NetAPI</span>
+          </div>
+        </a>
+        <mat-progress-bar *ngIf="preloader.isLoading('users')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('users')"></mat-progress-bar>
+      </div>
+
       <div class="nav-entry">
         <a routerLink="/service-order" routerLinkActive="active" class="nav-item"
            [class.nav-locked]="preloader.isLoading('service-order')"
@@ -148,10 +170,11 @@
     </nav>
 
     <div class="sidebar-footer">
-      <div class="engine-badge">
-        <mat-icon class="engine-icon">terminal</mat-icon>
-        <span>Rust Core v2.0 (Active)</span>
-      </div>
+      <button type="button" class="engine-badge engine-copy-btn" (click)="copiarHostname()" title="Clique para copiar o Hostname">
+        <mat-icon class="engine-icon">{{ copiedHostname ? 'check' : 'computer' }}</mat-icon>
+        <span class="hostname-text">{{ pcHostname || 'Carregando...' }}</span>
+        <mat-icon class="copy-hint-icon" *ngIf="pcHostname">{{ copiedHostname ? 'done' : 'content_copy' }}</mat-icon>
+      </button>
     </div>
   </aside>
 
@@ -161,3 +184,6 @@
   </main>
 
 </div>
+
+<app-toast-container></app-toast-container>
+<app-command-palette [(open)]="paletteOpen"></app-command-palette>

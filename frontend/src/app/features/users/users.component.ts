@@ -9,6 +9,7 @@ import { finalize } from 'rxjs';
 import { UsersService, LocalUserInfo, LocalGroupInfo } from './users.service';
 import { TabPreloaderService } from '../../core/services/tab-preloader.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { ToastService } from '../../shared/services/toast.service';
 
 @Component({
   selector: 'app-users',
@@ -33,9 +34,24 @@ export class UsersComponent implements OnInit {
   savingGroups = false;
   deletingUser = false;
 
+  // Modal de criação de usuário
+  showCreateModal = false;
+  creatingUser = false;
+  showCreatePassword = false;
+  createError = '';
+  createForm = {
+    username: '',
+    full_name: '',
+    password: '',
+    description: '',
+    is_admin: false,
+    password_never_expires: true
+  };
+
   constructor(
     private usersService: UsersService,
     private preloader: TabPreloaderService,
+    private toast: ToastService,
     private dialog: MatDialog,
     private cdr: ChangeDetectorRef
   ) {}
@@ -317,5 +333,77 @@ export class UsersComponent implements OnInit {
           }
         });
     });
+  }
+
+  abrirModalCriar(): void {
+    this.createError = '';
+    this.showCreatePassword = false;
+    this.createForm = {
+      username: '',
+      full_name: '',
+      password: '',
+      description: '',
+      is_admin: false,
+      password_never_expires: true
+    };
+    this.showCreateModal = true;
+    this.cdr.detectChanges();
+  }
+
+  fecharModalCriar(): void {
+    if (this.creatingUser) return;
+    this.showCreateModal = false;
+    this.createError = '';
+    this.cdr.detectChanges();
+  }
+
+  get createUsernameInvalid(): string {
+    const u = (this.createForm.username || '').trim();
+    if (!u) return '';
+    if (u.length > 20) return 'Máximo de 20 caracteres.';
+    if (/[/\\[\]:;|<>+=,?*@"]/.test(u) || u.endsWith('.')) {
+      return 'Caracteres inválidos no nome de usuário.';
+    }
+    return '';
+  }
+
+  criarUsuario(): void {
+    const username = (this.createForm.username || '').trim();
+    if (!username) {
+      this.createError = 'Informe o nome de logon (Username).';
+      return;
+    }
+    if (this.createUsernameInvalid) {
+      this.createError = this.createUsernameInvalid;
+      return;
+    }
+
+    this.createError = '';
+    this.creatingUser = true;
+    this.cdr.detectChanges();
+
+    this.usersService.createUser({
+      username,
+      full_name: (this.createForm.full_name || '').trim(),
+      password: this.createForm.password || '',
+      description: (this.createForm.description || '').trim(),
+      is_admin: this.createForm.is_admin,
+      password_never_expires: this.createForm.password_never_expires
+    })
+      .pipe(finalize(() => { this.creatingUser = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          this.showCreateModal = false;
+          this.toast.success(
+            'Usuário criado',
+            `Conta '${res.data.username}' criada${res.data.is_admin ? ' como Administrador' : ''}.`
+          );
+          this.carregarUsuarios(res.data.username);
+        },
+        error: (err) => {
+          this.createError = err.error?.error?.message || 'Não foi possível criar o usuário (requer Administrador).';
+          this.cdr.detectChanges();
+        }
+      });
   }
 }

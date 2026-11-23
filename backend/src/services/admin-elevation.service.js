@@ -95,6 +95,48 @@ class AdminElevationService {
       return { success: false, error: e.message };
     }
   }
+
+  async openTerminal(shell = 'cmd', options = {}) {
+    const normalizedShell = String(shell || 'cmd').toLowerCase() === 'powershell' ? 'powershell' : 'cmd';
+    const asAdmin = options.asAdmin !== false; // Padrão obrigatório: sempre em modo Administrador
+    const count = Math.min(Math.max(parseInt(options.count, 10) || 1, 1), 10);
+
+    if (process.platform !== 'win32') {
+      return {
+        success: false,
+        shell: normalizedShell,
+        asAdmin,
+        count,
+        error: 'Abertura de CMD/PowerShell disponível apenas no Windows.'
+      };
+    }
+
+    const exe = normalizedShell === 'powershell' ? 'powershell.exe' : 'cmd.exe';
+    const verbClause = asAdmin ? ' -Verb RunAs' : '';
+    const psScript = `for ($i = 0; $i -lt ${count}; $i++) { Start-Process -FilePath '${exe}'${verbClause} }`;
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+
+    try {
+      await execAsync(`powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ${encoded}`, {
+        timeout: 15000
+      });
+      return {
+        success: true,
+        shell: normalizedShell,
+        asAdmin,
+        count,
+        message: `${count} janela(s) do ${normalizedShell === 'powershell' ? 'PowerShell' : 'CMD'} aberta(s)${asAdmin ? ' como Administrador' : ''}.`
+      };
+    } catch (e) {
+      return {
+        success: false,
+        shell: normalizedShell,
+        asAdmin,
+        count,
+        error: e.message
+      };
+    }
+  }
 }
 
 const adminElevationService = new AdminElevationService();

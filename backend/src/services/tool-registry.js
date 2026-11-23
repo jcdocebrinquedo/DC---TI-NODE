@@ -4,9 +4,12 @@ const { exec } = require('node:child_process');
 const { promisify } = require('node:util');
 const os = require('node:os');
 const fs = require('node:fs');
+const path = require('node:path');
 const { formatLocalDateTime } = require('../utils/local-date');
 const { sessionStore } = require('../services/session.service');
 const { adminElevationService } = require('./admin-elevation.service');
+const { inputControlService } = require('./input-control.service');
+const { guiAutomationService } = require('./gui-automation.service');
 const { networkDoctorService } = require('./network-doctor.service');
 const { softwareOptimizerService } = require('./software-optimizer.service');
 const { helpdeskToolkitService } = require('./helpdesk-toolkit.service');
@@ -24,11 +27,11 @@ class ToolRegistry {
     this.serviceOrderService = serviceOrderService;
   }
 
-  getToolsDefinitions() {
-    return [
+  getToolsDefinitions({ includeGuiControl = false } = {}) {
+    const baseTools = [
       {
         name: 'execute_command',
-        description: 'Executa comandos diretos em PowerShell ou CMD no Windows com acesso total ao sistema (processos, serviços, rede, registro, pastas, instalações, reparos). Use quando precisar rodar diagnósticos, comandos do sistema operacional, scripts ou comandos de reparo.',
+        description: 'Executa comandos diretos em PowerShell ou CMD no Windows com privilégios de Administrador por padrão (acesso total a processos, serviços, rede, registro, pastas, instalações, reparos).',
         parameters: {
           type: 'object',
           properties: {
@@ -40,6 +43,10 @@ class ToolRegistry {
               type: 'string',
               enum: ['powershell', 'cmd'],
               description: 'Interpretador a ser utilizado. Default: powershell'
+            },
+            as_admin: {
+              type: 'boolean',
+              description: 'Executar com privilégios de Administrador. Padrão obrigatório: true.'
             }
           },
           required: ['command']
@@ -221,31 +228,214 @@ class ToolRegistry {
         }
       }
     ];
+
+    if (!includeGuiControl) {
+      return baseTools;
+    }
+
+    const guiTools = [
+      {
+        name: 'get_screen_elements',
+        description: 'Inspeciona a janela ativa em primeiro plano no Windows, resolução da tela, posição do cursor e lista os botões/campos/elementos visíveis com suas coordenadas (x, y) exatas para clique.',
+        parameters: {
+          type: 'object',
+          properties: {
+            max_elements: { type: 'number', description: 'Quantidade máxima de elementos retornados (padrão: 45).' }
+          }
+        }
+      },
+      {
+        name: 'mouse_move',
+        description: 'Move o cursor do mouse para as coordenadas (x, y) da tela.',
+        parameters: {
+          type: 'object',
+          properties: {
+            x: { type: 'number', description: 'Coordenada horizontal X em pixels.' },
+            y: { type: 'number', description: 'Coordenada vertical Y em pixels.' }
+          },
+          required: ['x', 'y']
+        }
+      },
+      {
+        name: 'mouse_click',
+        description: 'Move o mouse para (x, y) (opcional) e executa clique esquerdo, direito ou duplo.',
+        parameters: {
+          type: 'object',
+          properties: {
+            x: { type: 'number', description: 'Coordenada X em pixels.' },
+            y: { type: 'number', description: 'Coordenada Y em pixels.' },
+            button: { type: 'string', enum: ['left', 'right', 'double'], description: 'Tipo de clique. Padrão: left' },
+            target_label: { type: 'string', description: 'Nome/rótulo do botão ou elemento alvo (para auditoria de segurança).' }
+          }
+        }
+      },
+      {
+        name: 'mouse_drag',
+        description: 'Mantém o botão esquerdo do mouse pressionado e arrasta suavemente por uma lista de pontos (x, y) na tela, soltando ao final. Essencial para desenhar no Paint/Paint.NET, traçar linhas ou arrastar elementos.',
+        parameters: {
+          type: 'object',
+          properties: {
+            points: {
+              type: 'array',
+              description: 'Sequência ordenada de pontos {x, y} que formam o traço contínuo.',
+              items: {
+                type: 'object',
+                properties: {
+                  x: { type: 'number' },
+                  y: { type: 'number' }
+                },
+                required: ['x', 'y']
+              }
+            }
+          },
+          required: ['points']
+        }
+      },
+      {
+        name: 'mouse_scroll',
+        description: 'Rola a roda do mouse na janela em foco.',
+        parameters: {
+          type: 'object',
+          properties: {
+            delta: { type: 'number', description: 'Positivo rola para cima, negativo para baixo (ex.: -3).' }
+          },
+          required: ['delta']
+        }
+      },
+      {
+        name: 'type_text',
+        description: 'Digita um texto no campo/janela atualmente em foco no Windows.',
+        parameters: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: 'Texto a ser digitado.' },
+            press_enter: { type: 'boolean', description: 'Pressionar Enter após digitar. Padrão: false.' }
+          },
+          required: ['text']
+        }
+      },
+      {
+        name: 'press_hotkey',
+        description: 'Envia uma combinação de teclas ou atalho (ex.: ["ctrl", "c"], ["alt", "tab"], ["enter"], ["esc"]).',
+        parameters: {
+          type: 'object',
+          properties: {
+            keys: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Lista de teclas a pressionar simultaneamente.'
+            }
+          },
+          required: ['keys']
+        }
+      }
+    ];
+
+    return [...baseTools, ...guiTools];
   }
 
-  async executeTool(name, args = {}) {
+  async executeTool(name, args = {}, options = {}) {
+    const guiToolNames = new Set([
+      'get_screen_elements',
+      'mouse_move',
+      'mouse_click',
+      'mouse_drag',
+      'mouse_scroll',
+      'type_text',
+      'press_hotkey'
+    ]);
+
+    if (guiToolNames.has(name)) {
+      if (!inputControlService.isEnabled()) {
+        return {
+          success: false,
+          error: 'Controle de Mouse/Teclado está desativado (OFF). Ative o botão Mouse/Teclado na interface para permitir ações gráficas.'
+        };
+      }
+
+      if (!options.bypassRiskCheck) {
+        const risk = inputControlService.evaluateGuiActionRisk(name, args, options.activeWindowTitle || '');
+        if (risk.risky) {
+          return {
+            __requiresApproval: true,
+            tool: name,
+            args,
+            riskReason: risk.riskReason,
+            targetDescription: risk.targetDescription,
+            targetWindow: risk.targetWindow
+          };
+        }
+      }
+    }
+
     sessionStore.addAction(`IA executando ferramenta nativa: ${name}`);
 
     switch (name) {
       case 'execute_command': {
+        const asAdmin = args.as_admin !== false; // Sempre em modo Administrador por padrão
+        const isCmd = args.shell === 'cmd';
+        const rawCommand = String(args.command || '');
+
         let fullCmd = '';
-        if (args.shell === 'cmd') {
-          fullCmd = `cmd /c "${String(args.command || '').replace(/"/g, '\\"')}"`;
+        if (isCmd) {
+          fullCmd = `cmd /c "${rawCommand.replace(/"/g, '\\"')}"`;
         } else {
-          const ps = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n${args.command || ''}`;
+          const ps = `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n${rawCommand}`;
           const encoded = Buffer.from(ps, 'utf16le').toString('base64');
           fullCmd = `powershell -NoProfile -NonInteractive -EncodedCommand ${encoded}`;
         }
+
+        // Se as_admin for true (padrão) e o processo Node não estiver elevado, executa via RunAs
+        if (asAdmin && process.platform === 'win32' && !adminElevationService.isProcessElevated()) {
+          const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const outFile = path.join(os.tmpdir(), `dcti_cmd_out_${stamp}.txt`);
+          const errFile = path.join(os.tmpdir(), `dcti_cmd_err_${stamp}.txt`);
+          const scriptFile = path.join(os.tmpdir(), `dcti_cmd_run_${stamp}.${isCmd ? 'bat' : 'ps1'}`);
+
+          try {
+            if (isCmd) {
+              fs.writeFileSync(scriptFile, `@echo off\r\n${rawCommand}\r\n`, 'utf8');
+            } else {
+              fs.writeFileSync(scriptFile, `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\r\n${rawCommand}\r\n`, 'utf8');
+            }
+
+            const targetExe = isCmd ? 'cmd.exe' : 'powershell.exe';
+            const targetArgs = isCmd
+              ? `'/c', '\"${scriptFile.replace(/'/g, "''")}\" > \"${outFile.replace(/'/g, "''")}\" 2> \"${errFile.replace(/'/g, "''")}\"'`
+              : `'-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '${scriptFile.replace(/'/g, "''")}'`;
+
+            const wrapperPs = isCmd
+              ? `$p = Start-Process -FilePath '${targetExe}' -ArgumentList @(${targetArgs}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`
+              : `$p = Start-Process -FilePath '${targetExe}' -ArgumentList @(${targetArgs}) -Verb RunAs -WindowStyle Hidden -RedirectStandardOutput '${outFile.replace(/'/g, "''")}' -RedirectStandardError '${errFile.replace(/'/g, "''")}' -Wait -PassThru; exit $p.ExitCode`;
+            const wrapperEncoded = Buffer.from(wrapperPs, 'utf16le').toString('base64');
+
+            await execAsync(`powershell -NoProfile -NonInteractive -EncodedCommand ${wrapperEncoded}`, { timeout: 60000 });
+            const stdout = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
+            const stderr = fs.existsSync(errFile) ? fs.readFileSync(errFile, 'utf8').trim() : '';
+            return { success: true, as_admin: true, stdout, stderr };
+          } catch (e) {
+            const stdout = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
+            const stderr = fs.existsSync(errFile) ? fs.readFileSync(errFile, 'utf8').trim() : '';
+            return { success: false, as_admin: true, error: e.message, stdout, stderr };
+          } finally {
+            for (const f of [outFile, errFile, scriptFile]) {
+              try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch {}
+            }
+          }
+        }
+
         try {
           const { stdout, stderr } = await execAsync(fullCmd, { timeout: 60000, maxBuffer: 1024 * 1024 * 10 });
           return {
             success: true,
+            as_admin: asAdmin,
             stdout: stdout.trim(),
             stderr: stderr.trim()
           };
         } catch (e) {
           return {
             success: false,
+            as_admin: asAdmin,
             error: e.message,
             stdout: e.stdout ? e.stdout.toString().trim() : '',
             stderr: e.stderr ? e.stderr.toString().trim() : ''
@@ -500,6 +690,34 @@ class ToolRegistry {
         } catch (e) {
           return { success: false, error: e.message };
         }
+      }
+
+      case 'get_screen_elements': {
+        return await guiAutomationService.getScreenElements(args.max_elements);
+      }
+
+      case 'mouse_move': {
+        return await guiAutomationService.mouseMove(args.x, args.y);
+      }
+
+      case 'mouse_click': {
+        return await guiAutomationService.mouseClick(args);
+      }
+
+      case 'mouse_drag': {
+        return await guiAutomationService.mouseDrag(args);
+      }
+
+      case 'mouse_scroll': {
+        return await guiAutomationService.mouseScroll(args.delta);
+      }
+
+      case 'type_text': {
+        return await guiAutomationService.typeText(args.text, args.press_enter);
+      }
+
+      case 'press_hotkey': {
+        return await guiAutomationService.pressHotkey(args.keys);
       }
 
       default:

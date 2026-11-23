@@ -10,11 +10,16 @@
         <div class="page-title-box">
           <h1>Gerenciamento de Usuários Locais (Windows)</h1>
           <div class="page-subtitle">
-            Renomeação de contas, associação de grupos/permissões e remoção de usuários locais
+            Criação, renomeação de contas, associação de grupos/permissões e remoção de usuários locais
           </div>
         </div>
       </div>
-      <div>
+      <div class="header-actions">
+        <button type="button" class="btn-primary" (click)="abrirModalCriar()" [disabled]="loadingList">
+          <mat-icon>person_add</mat-icon>
+          <span>Novo Usuário</span>
+        </button>
+
         <button type="button" class="btn-refresh" (click)="carregarUsuarios()" [disabled]="loadingList">
           <mat-icon *ngIf="!loadingList">refresh</mat-icon>
           <mat-progress-spinner *ngIf="loadingList" mode="indeterminate" diameter="16"></mat-progress-spinner>
@@ -127,4 +132,91 @@
     </div>
   </div>
 
+</div>
+
+<!-- MODAL CRIAR NOVO USUÁRIO LOCAL -->
+<div class="modal-backdrop" *ngIf="showCreateModal">
+  <div class="modal-shell" role="dialog" aria-modal="true" aria-label="Criar Novo Usuário Local">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <div class="modal-icon-badge">
+          <mat-icon>person_add</mat-icon>
+        </div>
+        <div>
+          <h3>Criar Novo Usuário Local</h3>
+          <div class="modal-subtitle">A conta será criada diretamente no Windows (SAM)</div>
+        </div>
+      </div>
+      <button type="button" class="btn-modal-close" (click)="fecharModalCriar()" [disabled]="creatingUser" title="Fechar">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="modal-error" *ngIf="createError">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ createError }}</span>
+      </div>
+
+      <div class="modal-grid">
+        <div class="field-box">
+          <label>Nome de Logon (Username) *</label>
+          <input type="text" [(ngModel)]="createForm.username" maxlength="20" placeholder="ex.: suporte.ti"
+            class="custom-input" [disabled]="creatingUser" />
+          <span class="field-hint-error" *ngIf="createUsernameInvalid">{{ createUsernameInvalid }}</span>
+        </div>
+
+        <div class="field-box">
+          <label>Nome Completo (Full Name)</label>
+          <input type="text" [(ngModel)]="createForm.full_name" placeholder="ex.: Técnico de Suporte"
+            class="custom-input" [disabled]="creatingUser" />
+        </div>
+
+        <div class="field-box">
+          <label>Senha (opcional)</label>
+          <div class="password-wrap">
+            <input [type]="showCreatePassword ? 'text' : 'password'" [(ngModel)]="createForm.password"
+              placeholder="Deixe vazio para sem senha" class="custom-input" [disabled]="creatingUser" />
+            <button type="button" class="btn-eye" (click)="showCreatePassword = !showCreatePassword" tabindex="-1">
+              <mat-icon>{{ showCreatePassword ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="field-box">
+          <label>Descrição / Comentário</label>
+          <input type="text" [(ngModel)]="createForm.description" placeholder="ex.: Conta padrão corporativa"
+            class="custom-input" [disabled]="creatingUser" />
+        </div>
+      </div>
+
+      <div class="modal-checks">
+        <label class="group-check-card" [class.selected]="createForm.is_admin">
+          <input type="checkbox" [(ngModel)]="createForm.is_admin" [disabled]="creatingUser" />
+          <div class="group-info">
+            <div class="group-name">Tornar Administrador</div>
+            <div class="group-desc">Adiciona a conta automaticamente ao grupo Administradores</div>
+          </div>
+        </label>
+
+        <label class="group-check-card" [class.selected]="createForm.password_never_expires">
+          <input type="checkbox" [(ngModel)]="createForm.password_never_expires" [disabled]="creatingUser" />
+          <div class="group-info">
+            <div class="group-name">Senha nunca expira</div>
+            <div class="group-desc">Evita solicitação periódica de troca de senha no Windows</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-outline" (click)="fecharModalCriar()" [disabled]="creatingUser">Cancelar</button>
+      <button type="button" class="btn-primary" (click)="criarUsuario()"
+        [disabled]="creatingUser || !createForm.username.trim() || !!createUsernameInvalid">
+        <mat-progress-spinner *ngIf="creatingUser" mode="indeterminate" diameter="15"></mat-progress-spinner>
+        <mat-icon *ngIf="!creatingUser">check</mat-icon>
+        <span>Criar Usuário</span>
+      </button>
+    </div>
+  </div>
 </div>

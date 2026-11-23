@@ -24,59 +24,98 @@
     </div>
   </div>
 
-  <div *ngIf="loading" class="group-panel loading-box">
-    <mat-progress-spinner mode="indeterminate" diameter="40"></mat-progress-spinner>
-    <div style="font-weight: 600; font-size: 14px; color: #334155;">Executando varredura analítica paralela (Hardware, SMART, Bateria e Event Viewer)...</div>
-    <mat-progress-bar mode="indeterminate" style="margin-top: 12px;"></mat-progress-bar>
-  </div>
+  <!-- SKELETON LOADER (ZERO LAYOUT SHIFT) -->
+  <ng-container *ngIf="loading">
+    <div class="bento-grid">
+      <div class="group-panel bento-score-card">
+        <div class="skeleton-shimmer" style="width: 96px; height: 96px; border-radius: 50%;"></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+          <div class="skeleton-shimmer" style="width: 60%; height: 20px;"></div>
+          <div class="skeleton-shimmer" style="width: 85%; height: 14px;"></div>
+        </div>
+      </div>
+      <div class="group-panel bento-metrics-panel">
+        <div class="metrics-grid">
+          <div class="metric-card" *ngFor="let i of [1,2,3,4]">
+            <div class="skeleton-shimmer" style="width: 45%; height: 11px; margin-bottom: 8px;"></div>
+            <div class="skeleton-shimmer" style="width: 80%; height: 18px; margin-bottom: 6px;"></div>
+            <div class="skeleton-shimmer" style="width: 65%; height: 12px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="group-panel panel-expand">
+      <div class="skeleton-shimmer" style="width: 240px; height: 18px; margin-bottom: 10px;"></div>
+      <div class="skeleton-shimmer" style="width: 100%; height: 42px; margin-bottom: 6px;" *ngFor="let r of [1,2,3]"></div>
+    </div>
+  </ng-container>
 
   <ng-container *ngIf="!loading && report">
-    <!-- GRUPO 2: SCORE GLOBAL & CLASSIFICAÇÃO -->
-    <div class="group-panel">
-      <div class="score-container">
-        <div class="score-circle" [style.border-color]="getScoreColor(report.machine_score)">
-          <div class="score-number" [style.color]="getScoreColor(report.machine_score)">{{ report.machine_score }}</div>
-          <div class="score-scale">/100</div>
+    <!-- BENTO GRID: SCORE SVG + MÉTRICAS -->
+    <div class="bento-grid">
+      <div class="group-panel bento-score-card">
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" viewBox="0 0 100 100">
+            <circle class="gauge-track" cx="50" cy="50" r="42"></circle>
+            <circle class="gauge-fill" cx="50" cy="50" r="42"
+              [style.stroke]="getScoreColor(report.machine_score)"
+              [style.stroke-dashoffset]="getScoreDashOffset(report.machine_score)"></circle>
+          </svg>
+          <div class="gauge-center">
+            <div class="score-number tabular" [style.color]="getScoreColor(report.machine_score)">{{ report.machine_score }}</div>
+            <div class="score-scale">/100</div>
+          </div>
         </div>
         <div class="score-details">
+          <div class="score-eyebrow">Índice de Saúde</div>
           <div class="score-verdict">{{ report.score_classification }}</div>
-          <div class="score-sub">Auditoria gerada localmente em {{ report.generated_at_local }}</div>
+          <div class="score-sub">Gerado em {{ report.generated_at_local }}</div>
+        </div>
+      </div>
+
+      <div class="group-panel bento-metrics-panel">
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Processador (CPU)</div>
+            <div class="metric-val">{{ report.hardware.cpu_brand }}</div>
+            <div class="metric-sub tabular">{{ report.hardware.cpu_physical_cores }} Cores / {{ report.hardware.cpu_logical_cores }} Threads • Uso: {{ report.hardware.cpu_usage_percent.toFixed(1) }}%</div>
+            <div class="mini-bar"><div class="mini-bar-fill" [style.width.%]="report.hardware.cpu_usage_percent"></div></div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Memória RAM</div>
+            <div class="metric-val tabular">{{ report.hardware.ram_used_gb.toFixed(2) }} GB / {{ report.hardware.ram_total_gb.toFixed(2) }} GB</div>
+            <div class="metric-sub tabular">{{ report.hardware.ram_usage_percent.toFixed(1) }}% Ocupada • Livre: {{ report.hardware.ram_available_gb.toFixed(2) }} GB</div>
+            <div class="mini-bar"><div class="mini-bar-fill ram-fill" [style.width.%]="report.hardware.ram_usage_percent"></div></div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Sistema Operacional</div>
+            <div class="metric-val">{{ report.hardware.os_edition }}</div>
+            <div class="metric-sub tabular">Build {{ report.hardware.os_build }} ({{ report.hardware.architecture }}) • Uptime: {{ report.hardware.uptime_hours.toFixed(1) }}h</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Estabilidade (Event Viewer)</div>
+            <div class="metric-val tabular">BSODs: {{ report.shutdown_analysis.bsod_count }} | Quedas: {{ report.shutdown_analysis.forced_shutdowns_count }}</div>
+            <div class="metric-sub">{{ report.shutdown_analysis.stability_verdict }}</div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- GRUPO 3: CARDS DE MÉTRICAS RÁPIDAS -->
-    <div class="group-panel">
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <div class="metric-label">Processador (CPU)</div>
-          <div class="metric-val">{{ report.hardware.cpu_brand }}</div>
-          <div class="metric-sub">{{ report.hardware.cpu_physical_cores }} Cores Físicos / {{ report.hardware.cpu_logical_cores }} Threads (Uso: {{ report.hardware.cpu_usage_percent.toFixed(1) }}%)</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Memória RAM</div>
-          <div class="metric-val">{{ report.hardware.ram_used_gb.toFixed(2) }} GB / {{ report.hardware.ram_total_gb.toFixed(2) }} GB</div>
-          <div class="metric-sub">{{ report.hardware.ram_usage_percent.toFixed(1) }}% Ocupada (Disponível: {{ report.hardware.ram_available_gb.toFixed(2) }} GB)</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Sistema Operacional</div>
-          <div class="metric-val">{{ report.hardware.os_edition }}</div>
-          <div class="metric-sub">Build {{ report.hardware.os_build }} ({{ report.hardware.architecture }}) | Uptime: {{ report.hardware.uptime_hours.toFixed(1) }}h</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">Event Viewer (Estabilidade)</div>
-          <div class="metric-val">BSODs: {{ report.shutdown_analysis.bsod_count }} | Quedas: {{ report.shutdown_analysis.forced_shutdowns_count }}</div>
-          <div class="metric-sub">Veredito: {{ report.shutdown_analysis.stability_verdict }}</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- GRUPO 4: RECOMENDAÇÕES INTELIGENTES (EXPANSÃO VERTICAL) -->
+    <!-- RECOMENDAÇÕES INTELIGENTES (EXPANSÃO VERTICAL) -->
     <div class="group-panel panel-expand">
       <div class="card-header">
         <mat-icon class="section-icon color-blue">lightbulb</mat-icon>
         <h3>Recomendações Técnicas Inteligentes</h3>
       </div>
+
+      <div class="empty-state-ok" *ngIf="report.recommendations.length === 0">
+        <mat-icon>verified</mat-icon>
+        <div>
+          <strong>Estação em conformidade</strong>
+          <p>Nenhuma anomalia ou recomendação técnica pendente foi detectada nesta auditoria.</p>
+        </div>
+      </div>
+
       <div class="table-responsive" *ngIf="report.recommendations.length > 0">
         <table class="data-table">
           <thead>

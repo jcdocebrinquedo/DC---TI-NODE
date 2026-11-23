@@ -21,6 +21,23 @@ export interface LocalGroupInfo {
   description: string;
 }
 
+export interface CreateUserPayload {
+  username: string;
+  full_name?: string;
+  password?: string;
+  description?: string;
+  is_admin?: boolean;
+  password_never_expires?: boolean;
+}
+
+export interface CreateUserResult {
+  ok: boolean;
+  username: string;
+  full_name: string;
+  is_admin: boolean;
+  groups: string[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -31,6 +48,10 @@ export class UsersService {
 
   listUsers(): Observable<{ ok: boolean; data: LocalUserInfo[] }> {
     return this.http.get<{ ok: boolean; data: LocalUserInfo[] }>(this.apiUrl);
+  }
+
+  createUser(payload: CreateUserPayload): Observable<{ ok: boolean; data: CreateUserResult }> {
+    return this.http.post<{ ok: boolean; data: CreateUserResult }>(`${this.apiUrl}/create`, payload);
   }
 
   updateUser(target_username: string, new_username?: string, new_full_name?: string): Observable<{ ok: boolean; data: UserRenameResult }> {
