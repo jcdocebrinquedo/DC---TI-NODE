@@ -137,6 +137,83 @@ class NetworkDoctorService {
     };
   }
 
+  async setStaticIpFromCurrent(primaryDns = '192.168.13.1', secondaryDns = '8.8.8.8') {
+    const ps = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $ErrorActionPreference = 'Stop'
+
+      $cfg = Get-NetIPConfiguration | Where-Object {
+        $_.NetAdapter.Status -eq 'Up' -and
+        $_.IPv4Address -and
+        $_.IPv4DefaultGateway
+      } | Sort-Object {
+        $route = Get-NetRoute -InterfaceIndex $_.InterfaceIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($route) { $route.RouteMetric + $_.NetIPv4Interface.InterfaceMetric } else { 9999 }
+      } | Select-Object -First 1
+
+      if (-not $cfg) {
+        [PSCustomObject]@{
+          ok = $false
+          error = 'Nenhuma interface de rede ativa com IPv4 e Gateway padrão foi encontrada.'
+        } | ConvertTo-Json -Compress
+        exit 0
+      }
+
+      $idx = $cfg.InterfaceIndex
+      $alias = $cfg.InterfaceAlias
+      $ipv4 = $cfg.IPv4Address | Where-Object { $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
+      if (-not $ipv4) {
+        [PSCustomObject]@{
+          ok = $false
+          error = "A interface '$alias' não possui um endereço IPv4 válido distribuído para fixar."
+        } | ConvertTo-Json -Compress
+        exit 0
+      }
+
+      $ip = $ipv4.IPAddress
+      $prefix = [int]$ipv4.PrefixLength
+      $gw = $cfg.IPv4DefaultGateway.NextHop
+
+      # Calcula máscara pontuada a partir do PrefixLength
+      $maskBits = ('1' * $prefix).PadRight(32, '0')
+      $maskOctets = 0..3 | ForEach-Object { [Convert]::ToInt32($maskBits.Substring($_ * 8, 8), 2) }
+      $subnetMask = $maskOctets -join '.'
+
+      try {
+        Set-NetIPInterface -InterfaceIndex $idx -Dhcp Disabled -ErrorAction Stop
+        Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
+        Get-NetRoute -InterfaceIndex $idx -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
+
+        New-NetIPAddress -InterfaceIndex $idx -IPAddress $ip -PrefixLength $prefix -DefaultGateway $gw -ErrorAction Stop | Out-Null
+        Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses @('${primaryDns}', '${secondaryDns}') -ErrorAction Stop
+        Clear-DnsClientCache -ErrorAction SilentlyContinue
+
+        [PSCustomObject]@{
+          ok = $true
+          interface_alias = $alias
+          ip_address = $ip
+          prefix_length = $prefix
+          subnet_mask = $subnetMask
+          gateway = $gw
+          dns_servers = @('${primaryDns}', '${secondaryDns}')
+          message = "IP estático configurado na interface '$alias': $ip/$prefix (Gateway $gw) com DNS ${primaryDns} e ${secondaryDns}."
+        } | ConvertTo-Json -Depth 3 -Compress
+      } catch {
+        [PSCustomObject]@{
+          ok = $false
+          error = "Falha ao aplicar IP estático na interface '$alias': $($_.Exception.Message)"
+        } | ConvertTo-Json -Compress
+      }
+    `;
+
+    const { stdout } = await runPs(ps, 25000);
+    const parsed = JSON.parse(stdout.trim());
+    if (!parsed.ok) {
+      throw new Error(parsed.error || 'Não foi possível configurar o IP estático.');
+    }
+    return parsed;
+  }
+
   async runFullDiagnostics() {
     const [ifaces, netMeta] = await Promise.all([
       this.getInterfaces(),

@@ -822,6 +822,28 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     }
   });
 
+  router.post('/network/static-ip', async (req, res, next) => {
+    try {
+      const result = await networkDoctorService.setStaticIpFromCurrent('192.168.13.1', '8.8.8.8');
+      sessionStore.addAction(
+        `IP fixado como estático (${result.ip_address}/${result.prefix_length}, Gateway ${result.gateway}, DNS 192.168.13.1 / 8.8.8.8) na interface '${result.interface_alias}'.`
+      );
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/system/install-krypto', async (req, res, next) => {
+    try {
+      const result = await helpdeskToolkitService.installKrypto();
+      sessionStore.addAction('Instalador do Krypto (ATS Sistemas) e dependências iniciado via rede.');
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   router.get('/storage/analyze', async (req, res, next) => {
     try {
       const analysis = await cleanupService.analyzeDiskSpace(req.query?.drive || 'C:\\');

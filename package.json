@@ -1,6 +1,6 @@
 {
   "name": "dc-ti-support",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "DC-TI | Suporte Corporativo & Diagnóstico — Arquitetura híbrida Node.js (backend + Angular Material) com core nativo Rust (sidecar)",
   "scripts": {
@@ -19,4 +19,3 @@
     "node": ">=22.22.0"
   }
 }
-

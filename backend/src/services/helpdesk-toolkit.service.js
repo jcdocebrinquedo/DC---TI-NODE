@@ -551,6 +551,60 @@ class HelpdeskToolkitService {
     p.unref();
     return { launched: target };
   }
+
+  async installKrypto() {
+    if (process.platform !== 'win32') {
+      throw new Error('Instalador do Krypto disponível apenas no Windows.');
+    }
+
+    const sharePath = '\\\\192.168.13.10\\12-INFORMATICA';
+    const exePath = '\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\T.I\\ATS-Sistemas\\instalador_completo\\Instalador_ATS_Completo.exe';
+    const userB64 = Buffer.from('instalador.krypto', 'utf8').toString('base64');
+    const passB64 = Buffer.from('@cdbmaster123', 'utf8').toString('base64');
+    const shareB64 = Buffer.from(sharePath, 'utf8').toString('base64');
+    const exeB64 = Buffer.from(exePath, 'utf8').toString('base64');
+
+    const ps = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $share = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${shareB64}'))
+      $exe = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${exeB64}'))
+      $user = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${userB64}'))
+      $pass = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('${passB64}'))
+
+      # Remove eventual conexão antiga para evitar erro 1219 (conflito de credenciais)
+      & net.exe use "$share" /delete /y 2>$null | Out-Null
+
+      $netOut = (& net.exe use "$share" "$pass" /user:"$user" /persistent:no 2>&1) -join ' '
+      if ($LASTEXITCODE -ne 0) {
+        [PSCustomObject]@{ ok = $false; error = "Falha ao autenticar no compartilhamento de rede ($share): $netOut" } | ConvertTo-Json -Compress
+        exit 0
+      }
+
+      if (-not (Test-Path -LiteralPath $exe)) {
+        & net.exe use "$share" /delete /y 2>$null | Out-Null
+        [PSCustomObject]@{ ok = $false; error = "Instalador não encontrado no caminho especificado: $exe" } | ConvertTo-Json -Compress
+        exit 0
+      }
+
+      try {
+        Start-Process -FilePath $exe -Verb RunAs -ErrorAction Stop
+        [PSCustomObject]@{
+          ok = $true
+          exe_path = $exe
+          message = 'Instalador do Krypto (ATS Sistemas) iniciado com credenciais temporárias e privilégios de Administrador.'
+        } | ConvertTo-Json -Compress
+      } catch {
+        [PSCustomObject]@{ ok = $false; error = "Falha ao executar o instalador: $($_.Exception.Message)" } | ConvertTo-Json -Compress
+      }
+    `;
+
+    const { stdout } = await runPs(ps, 30000);
+    const parsed = JSON.parse(stdout.trim());
+    if (!parsed.ok) {
+      throw new Error(parsed.error || 'Não foi possível iniciar o instalador do Krypto.');
+    }
+    return parsed;
+  }
 }
 
 const helpdeskToolkitService = new HelpdeskToolkitService();

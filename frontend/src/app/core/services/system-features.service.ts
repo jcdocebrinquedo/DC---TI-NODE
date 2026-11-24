@@ -150,6 +150,38 @@ export class SystemFeaturesService {
     return this.http.post<{ ok: boolean; data: { ok: boolean; message: string; output: string } }>('/api/network/dhcp-renew', {});
   }
 
+  setStaticIp(): Observable<{
+    ok: boolean;
+    data: {
+      ok: boolean;
+      interface_alias: string;
+      ip_address: string;
+      prefix_length: number;
+      subnet_mask: string;
+      gateway: string;
+      dns_servers: string[];
+      message: string;
+    };
+  }> {
+    return this.http.post<{
+      ok: boolean;
+      data: {
+        ok: boolean;
+        interface_alias: string;
+        ip_address: string;
+        prefix_length: number;
+        subnet_mask: string;
+        gateway: string;
+        dns_servers: string[];
+        message: string;
+      };
+    }>('/api/network/static-ip', {});
+  }
+
+  installKrypto(): Observable<{ ok: boolean; data: { ok: boolean; exe_path: string; message: string } }> {
+    return this.http.post<{ ok: boolean; data: { ok: boolean; exe_path: string; message: string } }>('/api/system/install-krypto', {});
+  }
+
   getSecurityAudit(): Observable<{ ok: boolean; data: SecurityAudit }> {
     return this.http.get<{ ok: boolean; data: SecurityAudit }>('/api/security/audit');
   }

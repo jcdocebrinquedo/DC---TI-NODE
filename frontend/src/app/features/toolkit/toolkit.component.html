@@ -10,7 +10,7 @@
         <div class="page-title-box">
           <h1>Central de Otimização & Diagnósticos Avançados</h1>
           <div class="page-subtitle">
-            Rede Corporativa, Impressoras, Winget, Inventário & Desinstalador Profundo, Boot, BSOD, Stress Test e Backup (.tar)
+            Rede Corporativa, Impressoras, BSOD, Stress Test e Runbooks
           </div>
         </div>
       </div>
@@ -35,30 +35,6 @@
       </div>
 
       <div class="tab-btn-wrap">
-        <button type="button" class="tab-btn" [class.active]="activeTab === 'winget'" [disabled]="isSubTabLoading('winget')" (click)="setTab('winget')">
-          <mat-icon>system_update</mat-icon>
-          <span>Atualizações (Winget)</span>
-        </button>
-        <mat-progress-bar *ngIf="isSubTabLoading('winget')" class="tab-sub-progress" mode="determinate" [value]="getSubTabProgress('winget')"></mat-progress-bar>
-      </div>
-
-      <div class="tab-btn-wrap">
-        <button type="button" class="tab-btn" [class.active]="activeTab === 'inventory'" [disabled]="isSubTabLoading('inventory')" (click)="setTab('inventory')">
-          <mat-icon>inventory_2</mat-icon>
-          <span>Inventário & Softwares</span>
-        </button>
-        <mat-progress-bar *ngIf="isSubTabLoading('inventory')" class="tab-sub-progress" mode="determinate" [value]="getSubTabProgress('inventory')"></mat-progress-bar>
-      </div>
-
-      <div class="tab-btn-wrap">
-        <button type="button" class="tab-btn" [class.active]="activeTab === 'startup'" [disabled]="isSubTabLoading('startup')" (click)="setTab('startup')">
-          <mat-icon>rocket_launch</mat-icon>
-          <span>Boot</span>
-        </button>
-        <mat-progress-bar *ngIf="isSubTabLoading('startup')" class="tab-sub-progress" mode="determinate" [value]="getSubTabProgress('startup')"></mat-progress-bar>
-      </div>
-
-      <div class="tab-btn-wrap">
         <button type="button" class="tab-btn" [class.active]="activeTab === 'crashes'" [disabled]="isSubTabLoading('crashes')" (click)="setTab('crashes')">
           <mat-icon>bug_report</mat-icon>
           <span>BSOD</span>
@@ -74,14 +50,6 @@
       </div>
 
       <div class="tab-btn-wrap">
-        <button type="button" class="tab-btn" [class.active]="activeTab === 'backup'" [disabled]="isSubTabLoading('backup')" (click)="setTab('backup')">
-          <mat-icon>folder_zip</mat-icon>
-          <span>Backup</span>
-        </button>
-        <mat-progress-bar *ngIf="isSubTabLoading('backup')" class="tab-sub-progress" mode="determinate" [value]="getSubTabProgress('backup')"></mat-progress-bar>
-      </div>
-
-      <div class="tab-btn-wrap">
         <button type="button" class="tab-btn" [class.active]="activeTab === 'runbooks'" [disabled]="isSubTabLoading('runbooks')" (click)="setTab('runbooks')">
           <mat-icon>checklist_rtl</mat-icon>
           <span>Runbooks & Atalhos</span>
@@ -90,9 +58,9 @@
       </div>
     </div>
 
-    <div *ngIf="loadingNetwork || isSubTabLoading('network') || loadingDhcp || loadingPrinters || loadingWinget || loadingInventory || loadingSoftware || uninstallingSoftware || loadingStartup || loadingCrashes || loadingBackup" style="margin-top: 12px;">
+    <div *ngIf="loadingNetwork || isSubTabLoading('network') || loadingDhcp || loadingStaticIp || loadingPrinters || loadingCrashes" style="margin-top: 12px;">
       <div style="font-size: 12px; color: #1e3a8a; font-weight: 600; margin-bottom: 6px;">
-        {{ uninstallingSoftware ? 'Desinstalando software(s) e limpando rastros...' : 'Executando consulta/operação no sistema, aguarde...' }}
+        Executando consulta/operação no sistema, aguarde...
       </div>
       <mat-progress-bar mode="indeterminate"></mat-progress-bar>
     </div>
@@ -106,7 +74,13 @@
         <h3>Network Doctor Corporativo & Portas TCP</h3>
       </div>
       <div class="header-btn-group">
-        <button type="button" class="btn-refresh" (click)="renovarDhcp()" [disabled]="loadingDhcp">
+        <button type="button" class="btn-primary" (click)="fixarIpEstatico()" [disabled]="loadingStaticIp || loadingDhcp || loadingNetwork"
+          title="Mantém o IP, Máscara e Gateway atuais do DHCP como estáticos e define DNS 192.168.13.1 e 8.8.8.8">
+          <mat-progress-spinner *ngIf="loadingStaticIp" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="!loadingStaticIp">settings_ethernet</mat-icon>
+          <span>Fixar IP Estático</span>
+        </button>
+        <button type="button" class="btn-refresh" (click)="renovarDhcp()" [disabled]="loadingDhcp || loadingStaticIp">
           <mat-progress-spinner *ngIf="loadingDhcp" mode="indeterminate" diameter="14"></mat-progress-spinner>
           <mat-icon *ngIf="!loadingDhcp">autorenew</mat-icon>
           <span>Renovar DHCP</span>
@@ -247,211 +221,6 @@
     </div>
   </div>
 
-  <!-- 3: WINGET UPDATES -->
-  <div class="group-panel panel-expand" *ngIf="activeTab === 'winget'">
-    <div class="card-header">
-      <div class="header-title-row">
-        <mat-icon class="section-icon">system_update</mat-icon>
-        <h3>Atualizações de Softwares (Winget)</h3>
-      </div>
-      <div class="header-btn-group">
-        <button type="button" class="btn-primary" *ngIf="wingetPackages.length > 0" (click)="atualizarPacoteWinget('__ALL__')" [disabled]="upgradingWingetId !== null">
-          <mat-icon>upgrade</mat-icon>
-          <span>Atualizar Todos</span>
-        </button>
-        <button type="button" class="btn-refresh" (click)="carregarWinget()" [disabled]="loadingWinget">
-          <mat-icon>refresh</mat-icon>
-          <span>Verificar Updates</span>
-        </button>
-      </div>
-    </div>
-
-    <div *ngIf="upgradingWingetId !== null" class="progress-banner">
-      <div class="progress-banner-header">
-        <strong style="color: #1e3a8a;">{{ wingetProgressMsg }}</strong>
-        <span class="font-mono" style="font-weight: 700; color: #2563eb;">
-          {{ wingetProgress }}% <span *ngIf="wingetProgressEta" style="font-weight: 500; color: #475569;">• {{ wingetProgressEta }}</span>
-        </span>
-      </div>
-      <mat-progress-bar mode="determinate" [value]="wingetProgress"></mat-progress-bar>
-    </div>
-
-    <div *ngIf="wingetActionMsg" style="margin-bottom: 12px; padding: 10px 14px; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 8px; font-size: 13px;">
-      {{ wingetActionMsg }}
-    </div>
-
-    <div *ngIf="loadingWinget" class="loading-state">
-      <mat-progress-spinner mode="indeterminate" diameter="26"></mat-progress-spinner>
-      <span>Consultando catálogo Winget...</span>
-    </div>
-
-    <div *ngIf="!loadingWinget && wingetPackages.length > 0" class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr><th>Aplicativo</th><th>ID</th><th>Atual</th><th>Disponível</th><th class="col-actions">Ação</th></tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let w of wingetPackages">
-            <td class="font-bold">{{ w.name }}</td>
-            <td class="font-mono">{{ w.id }}</td>
-            <td class="font-mono">{{ w.version }}</td>
-            <td class="font-mono text-success font-bold">{{ w.available_version }}</td>
-            <td class="col-actions">
-              <button type="button" class="btn-outline btn-sm" (click)="atualizarPacoteWinget(w.id)" [disabled]="upgradingWingetId !== null">
-                <mat-progress-spinner *ngIf="upgradingWingetId === w.id" mode="indeterminate" diameter="13"></mat-progress-spinner>
-                <span>{{ upgradingWingetId === w.id ? 'Atualizando...' : 'Atualizar' }}</span>
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div *ngIf="!loadingWinget && wingetPackages.length === 0 && wingetRawOutput" style="padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-family: monospace; font-size: 12px; white-space: pre-wrap; overflow-x: auto;">
-      {{ wingetRawOutput }}
-    </div>
-  </div>
-
-  <!-- 4: INVENTÁRIO & SOFTWARES (MULTI-SELEÇÃO + DESINSTALAÇÃO NORMAL / PROFUNDA REVO) -->
-  <div class="group-panel panel-expand" *ngIf="activeTab === 'inventory'">
-    <div class="card-header">
-      <div class="header-title-row">
-        <mat-icon class="section-icon">inventory_2</mat-icon>
-        <h3>Inventário Técnico & Desinstalador Avançado</h3>
-      </div>
-      <button type="button" class="btn-refresh" (click)="carregarInventario(); carregarSoftwaresInstalados()">
-        <mat-icon>refresh</mat-icon>
-        <span>Atualizar</span>
-      </button>
-    </div>
-
-    <div *ngIf="inventoryData" class="cards-grid" style="margin-bottom: 14px;">
-      <div class="info-card">
-        <div class="card-label">Equipamento / Serial (Service Tag)</div>
-        <div class="card-value">{{ inventoryData.system_manufacturer }} {{ inventoryData.system_model }}</div>
-        <div class="card-meta font-mono">S/N: {{ inventoryData.serial_number }} | BIOS: {{ inventoryData.bios_version }}</div>
-      </div>
-      <div class="info-card">
-        <div class="card-label">Placa-Mãe & GPU</div>
-        <div class="card-value">{{ inventoryData.motherboard }}</div>
-        <div class="card-meta" *ngFor="let g of inventoryData.gpus">{{ g.name }} ({{ g.driver_version }})</div>
-      </div>
-      <div class="info-card">
-        <div class="card-label">Memória RAM ({{ inventoryData.ram_modules.length }}/{{ inventoryData.ram_total_slots }} slots)</div>
-        <div *ngFor="let r of inventoryData.ram_modules" class="card-meta" style="color: #1e293b;">
-          <strong>{{ r.slot }}:</strong> {{ r.capacity_gb }} GB @ {{ r.speed_mhz }} MHz ({{ r.manufacturer }})
-        </div>
-      </div>
-      <div class="info-card" *ngIf="inventoryData.windows_license">
-        <div class="card-label">Licença Windows</div>
-        <div class="card-value">{{ inventoryData.windows_license.status }}</div>
-        <div class="card-meta font-mono">Final: {{ inventoryData.windows_license.partial_key }}</div>
-      </div>
-    </div>
-
-    <!-- Barra de filtro e desinstalação em lote -->
-    <div class="filter-toolbar">
-      <input type="text" [(ngModel)]="softwareFilter" placeholder="Filtrar programas instalados (nome ou fabricante)..." class="toolkit-input" />
-
-      <ng-container *ngIf="selectedSoftwareItems.length > 0">
-        <button type="button" class="btn-subtle-warning" (click)="desinstalarSelecionados(false)" [disabled]="uninstallingSoftware">
-          <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
-          <span>Normal ({{ selectedSoftwareItems.length }})</span>
-        </button>
-        <button type="button" class="btn-danger-solid" (click)="desinstalarSelecionados(true)" [disabled]="uninstallingSoftware">
-          <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
-          <mat-icon *ngIf="!uninstallingSoftware">delete_forever</mat-icon>
-          <span>Profunda ({{ selectedSoftwareItems.length }})</span>
-        </button>
-      </ng-container>
-    </div>
-
-    <div *ngIf="loadingSoftware" class="loading-state">
-      <mat-progress-spinner mode="indeterminate" diameter="26"></mat-progress-spinner>
-      <span>Carregando programas instalados...</span>
-    </div>
-
-    <div class="table-responsive" *ngIf="!loadingSoftware && installedSoftware.length > 0">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th class="col-check">
-              <input type="checkbox" [checked]="allFilteredSelected" (change)="toggleSelectAllFiltered()" title="Selecionar todos visíveis" />
-            </th>
-            <th>Programa</th>
-            <th>Versão</th>
-            <th>Fabricante</th>
-            <th class="col-actions">Desinstalar</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let s of filteredSoftware">
-            <td class="col-check">
-              <input type="checkbox" *ngIf="s.uninstall_string" [checked]="isSoftwareSelected(s)" (change)="toggleSoftwareSelection(s)" />
-            </td>
-            <td class="font-bold">{{ s.name }}</td>
-            <td class="font-mono">{{ s.version || '—' }}</td>
-            <td>{{ s.publisher || '—' }}</td>
-            <td class="col-actions">
-              <div class="table-actions" *ngIf="s.uninstall_string">
-                <button type="button" class="btn-subtle-warning btn-sm" (click)="desinstalarSoftware(s, false)" [disabled]="uninstallingSoftware">
-                  Normal
-                </button>
-                <button type="button" class="btn-subtle-danger btn-sm" (click)="desinstalarSoftware(s, true)" [disabled]="uninstallingSoftware">
-                  Profunda (Revo)
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- 5: PROGRAMAS DE BOOT (EDITÁVEL) -->
-  <div class="group-panel panel-expand" *ngIf="activeTab === 'startup'">
-    <div class="card-header">
-      <div class="header-title-row">
-        <mat-icon class="section-icon">rocket_launch</mat-icon>
-        <h3>Gerenciador de Inicialização (HKLM / HKCU / Startup / Tarefas)</h3>
-      </div>
-      <button type="button" class="btn-refresh" (click)="carregarStartup()" [disabled]="loadingStartup">
-        <mat-progress-spinner *ngIf="loadingStartup" mode="indeterminate" diameter="14"></mat-progress-spinner>
-        <mat-icon *ngIf="!loadingStartup">refresh</mat-icon>
-        <span>Atualizar</span>
-      </button>
-    </div>
-
-    <div *ngIf="loadingStartup" class="loading-state">
-      <mat-progress-spinner mode="indeterminate" diameter="26"></mat-progress-spinner>
-      <span>Carregando entradas de inicialização...</span>
-    </div>
-
-    <div *ngIf="!loadingStartup && startupList.length > 0" class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr><th>Programa</th><th>Origem</th><th>Comando</th><th class="col-actions">Ação</th></tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let item of startupList">
-            <td class="font-bold">{{ item.name }}</td>
-            <td><span class="badge badge-info">{{ item.location }}</span></td>
-            <td class="font-mono" style="font-size: 11.5px; word-break: break-all;">{{ item.command }}</td>
-            <td class="col-actions">
-              <button type="button" class="btn-subtle-danger btn-sm" (click)="removerStartup(item)">
-                Desabilitar
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div *ngIf="!loadingStartup && startupList.length === 0" class="empty-state">
-      Nenhum programa de inicialização automática encontrado.
-    </div>
-  </div>
-
   <!-- 6: BSOD & CRASHES -->
   <div class="group-panel panel-expand" *ngIf="activeTab === 'crashes'">
     <div class="card-header">
@@ -544,72 +313,6 @@
       <div class="info-card">
         <div class="card-label">Veredito</div>
         <div class="card-value text-success" style="font-size: 13.5px;">{{ stressResult.stability }}</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 8: BACKUP (.TAR) -->
-  <div class="group-panel panel-expand" *ngIf="activeTab === 'backup'">
-    <div class="card-header">
-      <div class="header-title-row">
-        <mat-icon class="section-icon">folder_zip</mat-icon>
-        <h3>Backup Comprimido Rápido (.tar.zst)</h3>
-      </div>
-      <button type="button" class="btn-refresh" (click)="carregarBackup()" [disabled]="loadingBackup">
-        <mat-icon>calculate</mat-icon>
-        <span>Recalcular (Recursivo)</span>
-      </button>
-    </div>
-
-    <div *ngIf="!loadingBackup && backupData" class="content-body">
-      <div style="font-size: 13px;">
-        Tamanho total estimado do perfil: <strong>{{ backupData.total_size_gb }} GB</strong>
-      </div>
-
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead><tr><th class="col-check">Incluir</th><th>Pasta</th><th>Caminho</th><th>Arquivos</th><th>Tamanho</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let f of backupData.folders">
-              <td class="col-check"><input type="checkbox" *ngIf="f.key" [(ngModel)]="backupSelectedFolders[f.key]" /></td>
-              <td class="font-bold">{{ f.folder }}</td>
-              <td class="font-mono" style="font-size: 12px; word-break: break-all;">{{ f.path }}</td>
-              <td>{{ f.files_count }}</td>
-              <td class="font-bold">{{ f.size_mb }} MB</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="backup-toolbar">
-        <input type="text" [(ngModel)]="backupDestination" placeholder="Pasta de destino do arquivo .tar (ex: D:\Backup_DC_TI)" class="toolkit-input backup-input" />
-        <button type="button" class="btn-primary" (click)="executarBackupTar()" [disabled]="loadingBackupRun">
-          <mat-progress-spinner *ngIf="loadingBackupRun" mode="indeterminate" diameter="14"></mat-progress-spinner>
-          <mat-icon *ngIf="!loadingBackupRun">archive</mat-icon>
-          <span>{{ loadingBackupRun ? 'Comprimindo (.tar.zst)...' : 'Gerar Backup (.tar.zst)' }}</span>
-        </button>
-      </div>
-
-      <div *ngIf="loadingBackupRun" class="progress-banner" style="margin-bottom: 0;">
-        <div class="progress-banner-header">
-          <strong style="color: #1e3a8a;">{{ backupProgressMsg }}</strong>
-          <span class="font-mono" style="font-weight: 700; color: #2563eb;">
-            {{ backupProgress }}% <span *ngIf="backupProgressEta" style="font-weight: 500; color: #475569;">• {{ backupProgressEta }}</span>
-          </span>
-        </div>
-        <mat-progress-bar mode="determinate" [value]="backupProgress"></mat-progress-bar>
-      </div>
-
-      <div *ngIf="backupRunResult" style="padding: 12px 14px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; color: #065f46; font-size: 13px;">
-        <div><strong>Arquivo .tar gerado:</strong> <span class="font-mono">{{ backupRunResult.tar_path }}</span> ({{ backupRunResult.size_mb }} MB)</div>
-        <div style="margin-top: 4px;">
-          <strong>Verificação de Integridade:</strong> {{ backupRunResult.archived_files_count }} arquivo(s) confirmados no .tar de {{ backupRunResult.total_source_files }} na origem.
-        </div>
-        <div *ngFor="let c of backupRunResult.folders_archived" style="margin-top: 2px;">• {{ c.folder }} ({{ c.source_files }} arquivos): {{ c.status }}</div>
-        <div *ngIf="backupRunResult.warnings && backupRunResult.warnings.length > 0" style="margin-top: 8px; padding: 8px; background: #fef3c7; color: #92400e; border-radius: 6px;">
-          <strong>Avisos (arquivos em uso/bloqueados):</strong>
-          <div *ngFor="let w of backupRunResult.warnings" class="font-mono" style="font-size: 11px;">{{ w }}</div>
-        </div>
       </div>
     </div>
   </div>

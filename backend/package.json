@@ -1,6 +1,6 @@
 {
   "name": "dc-ti-backend",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "DC-TI Backend Node.js: API local (Express), orquestração de regras de negócio e ponte com o core nativo Rust (dc-core.exe)",
   "main": "src/electron/main.js",
@@ -23,7 +23,7 @@
   },
   "build": {
     "appId": "br.corporativo.dcti.support",
-    "productName": "Sistema de manutenção - DC - TI",
+    "productName": "DC - TI",
     "compression": "normal",
     "directories": {
       "output": "dist"

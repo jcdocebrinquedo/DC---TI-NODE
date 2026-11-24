@@ -115,13 +115,23 @@
       </div>
 
       <div class="nav-entry">
+        <a routerLink="/inventory" routerLinkActive="active" class="nav-item" (click)="closeMobileMenu()">
+          <mat-icon class="nav-icon">inventory_2</mat-icon>
+          <div class="nav-labels">
+            <span class="nav-name">Inventário & Softwares</span>
+            <span class="nav-desc">Winget, Boot, Backup, Krypto</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="nav-entry">
         <a routerLink="/toolkit" routerLinkActive="active" class="nav-item"
            [class.nav-locked]="preloader.isLoading('toolkit')"
            (click)="onNavClick($event, 'toolkit')">
           <mat-icon class="nav-icon">build</mat-icon>
           <div class="nav-labels">
             <span class="nav-name">Otimização & Toolkit</span>
-            <span class="nav-desc">Rede, Boot, BSOD e Stress</span>
+            <span class="nav-desc">Rede, Impressoras, BSOD, Stress</span>
           </div>
         </a>
         <mat-progress-bar *ngIf="preloader.isLoading('toolkit')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('toolkit')"></mat-progress-bar>
