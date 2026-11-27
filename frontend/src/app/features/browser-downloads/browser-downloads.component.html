@@ -1,0 +1,266 @@
+<div class="bd-wrapper">
+  <!-- CABEÇALHO DO MÓDULO -->
+  <div class="bd-header">
+    <div class="bd-title-group">
+      <div class="bd-icon-badge">
+        <mat-icon>download_for_offline</mat-icon>
+      </div>
+      <div>
+        <h3>Redirecionamento Global de Downloads de Navegadores</h3>
+        <p>Direciona Chrome, Edge, Brave, Opera, Vivaldi e Firefox em um único clique para preservar o SSD/NVMe principal.</p>
+      </div>
+    </div>
+
+    <div class="bd-header-actions">
+      <button
+        type="button"
+        class="btn-outline"
+        (click)="carregarDiagnostico()"
+        [disabled]="loadingInspect || isBusy">
+        <mat-progress-spinner *ngIf="loadingInspect" mode="indeterminate" diameter="14"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingInspect">refresh</mat-icon>
+        <span>{{ loadingInspect ? 'Inspecionando...' : 'Atualizar Estado' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn-subtle-warning"
+        (click)="restaurarPadrao()"
+        [disabled]="isBusy || loadingInspect">
+        <mat-progress-spinner *ngIf="loadingRestore" mode="indeterminate" diameter="14"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingRestore">settings_backup_restore</mat-icon>
+        <span>{{ loadingRestore ? 'Restaurando...' : 'Restaurar Padrão' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- STATUS ATUAL -->
+  <div class="bd-status-strip" *ngIf="state">
+    <span class="bd-chip">
+      <mat-icon>folder_special</mat-icon>
+      <strong>Known Folder Downloads:</strong>
+      <span class="font-mono">{{ state.knownFolder.expanded }}</span>
+    </span>
+
+    <span class="bd-chip" [class.chip-warn]="!state.isAdmin" [class.chip-ok]="state.isAdmin">
+      <mat-icon>{{ state.isAdmin ? 'verified_user' : 'admin_panel_settings' }}</mat-icon>
+      {{ state.isAdmin ? 'Privilégio Administrador Ativo' : 'Sem Admin (HKLM pode falhar)' }}
+    </span>
+
+    <span class="bd-chip" *ngIf="state.firefox.profiles.length > 0">
+      <mat-icon>language</mat-icon>
+      {{ state.firefox.profiles.length }} perfil(is) Firefox
+    </span>
+
+    <span class="bd-chip chip-warn" *ngIf="state.runningBrowsers.length > 0">
+      <mat-icon>open_in_browser</mat-icon>
+      {{ state.runningBrowsers.length }} navegador(es) em execução
+    </span>
+  </div>
+
+  <!-- SEÇÃO 1: DIRETÓRIO DE DESTINO -->
+  <div class="bd-section">
+    <div class="bd-section-title">
+      <mat-icon>drive_file_move</mat-icon>
+      <span>1. Diretório de Destino</span>
+    </div>
+
+    <div class="bd-drive-pills" *ngIf="secondaryDrives.length > 0">
+      <span class="bd-pills-label">Discos secundários detectados:</span>
+      <button
+        type="button"
+        class="bd-drive-pill"
+        *ngFor="let drv of secondaryDrives"
+        (click)="selecionarDriveRapido(drv)"
+        [class.active]="selectedDrive?.letter === drv.letter">
+        <mat-icon>hard_drive</mat-icon>
+        <span><strong>{{ drv.letter }}</strong> ({{ drv.label }}) — {{ drv.freeFormatted }} livres</span>
+      </button>
+    </div>
+
+    <div class="bd-path-row">
+      <div class="bd-input-wrap">
+        <mat-icon class="bd-input-icon">folder_open</mat-icon>
+        <input
+          type="text"
+          class="bd-input font-mono"
+          [(ngModel)]="targetPath"
+          placeholder="Ex.: D:\Armazenamento\Downloads"
+          [disabled]="isBusy" />
+      </div>
+
+      <button
+        type="button"
+        class="btn-outline"
+        (click)="procurarPasta()"
+        [disabled]="isBusy">
+        <mat-progress-spinner *ngIf="loadingBrowse" mode="indeterminate" diameter="14"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingBrowse">create_new_folder</mat-icon>
+        <span>{{ loadingBrowse ? 'Abrindo...' : 'Procurar Pasta' }}</span>
+      </button>
+    </div>
+
+    <div class="bd-path-meta">
+      <label class="bd-checkbox-inline">
+        <input type="checkbox" [(ngModel)]="createDirectory" [disabled]="isBusy" />
+        <span>Criar pasta automaticamente caso ela ainda não exista</span>
+      </label>
+
+      <div class="bd-drive-space" *ngIf="selectedDrive; else noDriveInfo">
+        <mat-icon>storage</mat-icon>
+        <span>
+          Unidade <strong>{{ selectedDrive.letter }}</strong>:
+          <strong>{{ selectedDrive.freeFormatted }}</strong> disponíveis de {{ selectedDrive.totalFormatted }}
+          ({{ selectedDrive.freePercent }}% livre)
+        </span>
+      </div>
+      <ng-template #noDriveInfo>
+        <span class="bd-drive-space muted">Informe um caminho com letra de unidade (ex.: D:\Armazenamento\Downloads) para ver o espaço livre.</span>
+      </ng-template>
+    </div>
+  </div>
+
+  <!-- SEÇÃO 2: OPÇÕES DE APLICAÇÃO -->
+  <div class="bd-section">
+    <div class="bd-section-title">
+      <mat-icon>tune</mat-icon>
+      <span>2. Opções de Aplicação</span>
+    </div>
+
+    <div class="bd-toggles-grid">
+      <label class="bd-toggle-card" [class.checked]="applyChromiumPolicies">
+        <div class="bd-toggle-info">
+          <div class="bd-toggle-title">Forçar via Política Corporativa (Chrome, Edge, Brave, Opera)</div>
+          <div class="bd-toggle-desc">
+            Aplica a chave <code>DownloadDirectory</code> em <code>HKLM\SOFTWARE\Policies</code>.
+            <span class="bd-note">Trava o local de download nas configurações do navegador.</span>
+          </div>
+        </div>
+        <div class="bd-switch">
+          <input type="checkbox" [(ngModel)]="applyChromiumPolicies" [disabled]="isBusy" />
+          <span class="bd-slider"></span>
+        </div>
+      </label>
+
+      <label class="bd-toggle-card" [class.checked]="updateFirefox">
+        <div class="bd-toggle-info">
+          <div class="bd-toggle-title">Atualizar perfil do Mozilla Firefox</div>
+          <div class="bd-toggle-desc">
+            Injeta <code>browser.download.folderList = 2</code> e <code>browser.download.dir</code> no <code>user.js</code> de todos os perfis em <code>%APPDATA%\Mozilla\Firefox\Profiles</code>.
+          </div>
+        </div>
+        <div class="bd-switch">
+          <input type="checkbox" [(ngModel)]="updateFirefox" [disabled]="isBusy" />
+          <span class="bd-slider"></span>
+        </div>
+      </label>
+
+      <label class="bd-toggle-card" [class.checked]="closeBrowsers">
+        <div class="bd-toggle-info">
+          <div class="bd-toggle-title">Fechar navegadores abertos antes de aplicar</div>
+          <div class="bd-toggle-desc">
+            Encerra processos ativos (<code>chrome</code>, <code>msedge</code>, <code>brave</code>, <code>opera</code>, <code>vivaldi</code>, <code>firefox</code>) para evitar bloqueio de arquivos de configuração.
+          </div>
+        </div>
+        <div class="bd-switch">
+          <input type="checkbox" [(ngModel)]="closeBrowsers" [disabled]="isBusy" />
+          <span class="bd-slider"></span>
+        </div>
+      </label>
+    </div>
+
+    <div class="bd-apply-bar">
+      <button
+        type="button"
+        class="btn-primary bd-apply-btn"
+        (click)="aplicarRedirecionamento()"
+        [disabled]="isBusy || !targetPath.trim()">
+        <mat-progress-spinner *ngIf="loadingApply" mode="indeterminate" diameter="16"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingApply">rocket_launch</mat-icon>
+        <span>{{ loadingApply ? 'Aplicando Configurações...' : 'Aplicar Redirecionamento Global' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SEÇÃO 3: FEEDBACK DE EXECUÇÃO -->
+  <div class="bd-result-card" *ngIf="executionResult" [class.result-ok]="executionResult.success" [class.result-warn]="!executionResult.success">
+    <div class="bd-result-header">
+      <mat-icon>{{ executionResult.success ? 'check_circle' : 'warning' }}</mat-icon>
+      <div>
+        <h4>
+          {{ executionResult.action === 'Apply' ? 'Redirecionamento Executado' : 'Restauração Padrão Executada' }}
+          — {{ executionResult.success ? 'Concluído com Sucesso' : 'Concluído com Alertas' }}
+        </h4>
+        <p>
+          Destino: <strong class="font-mono">{{ executionResult.targetPath }}</strong>
+          • Executado em {{ executionResult.executedAtLocal }}
+        </p>
+      </div>
+    </div>
+
+    <div class="bd-result-grid">
+      <div class="bd-result-box">
+        <div class="bd-result-box-title">Políticas Chromium (HKLM)</div>
+        <ul class="bd-result-list" *ngIf="executionResult.appliedPolicies.length > 0; else noPolicies">
+          <li *ngFor="let p of executionResult.appliedPolicies">
+            <mat-icon [class.ok]="p.applied || p.removed" [class.err]="p.error">
+              {{ p.error ? 'error' : (p.applied || p.removed ? 'check_circle' : 'remove_circle_outline') }}
+            </mat-icon>
+            <span>
+              <strong>{{ p.browser }}</strong>:
+              <ng-container *ngIf="executionResult.action === 'Apply'">
+                {{ p.applied ? 'Política aplicada' : (p.error || 'Não aplicada') }}
+              </ng-container>
+              <ng-container *ngIf="executionResult.action === 'Restore'">
+                {{ p.removed ? 'Chave removida' : (p.error || 'Sem chave configurada') }}
+              </ng-container>
+            </span>
+          </li>
+        </ul>
+        <ng-template #noPolicies>
+          <p class="bd-muted-text">Políticas Chromium não selecionadas nesta execução.</p>
+        </ng-template>
+      </div>
+
+      <div class="bd-result-box">
+        <div class="bd-result-box-title">Windows Known Folder & Mozilla Firefox</div>
+        <ul class="bd-result-list">
+          <li>
+            <mat-icon [class.ok]="executionResult.knownFolder.updated" [class.err]="!executionResult.knownFolder.updated">
+              {{ executionResult.knownFolder.updated ? 'check_circle' : 'error' }}
+            </mat-icon>
+            <span>
+              <strong>Known Folder Downloads:</strong>
+              {{ executionResult.knownFolder.updated ? 'Atualizada' : (executionResult.knownFolder.error || 'Falha') }}
+            </span>
+          </li>
+          <li>
+            <mat-icon class="ok">language</mat-icon>
+            <span>
+              <strong>Perfis Firefox atualizados:</strong> {{ executionResult.firefoxProfiles }}
+              <span *ngIf="executionResult.firefoxDetails?.profilesFound !== undefined">
+                (de {{ executionResult.firefoxDetails.profilesFound }} encontrado(s))
+              </span>
+            </span>
+          </li>
+          <li *ngIf="executionResult.closedProcesses.length > 0">
+            <mat-icon class="ok">power_settings_new</mat-icon>
+            <span>
+              <strong>Processos encerrados:</strong>
+              <span *ngFor="let proc of executionResult.closedProcesses; let last = last">
+                {{ proc.processName }} ({{ proc.count }}){{ last ? '' : ', ' }}
+              </span>
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="bd-errors-box" *ngIf="executionResult.errors.length > 0">
+      <strong>Observações / Erros individuais:</strong>
+      <ul>
+        <li *ngFor="let err of executionResult.errors">{{ err }}</li>
+      </ul>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,536 @@
+<div class="page-container">
+
+  <!-- GRUPO 1: CABEÇALHO PRINCIPAL -->
+  <div class="group-panel">
+    <div class="page-header">
+      <div class="header-main">
+        <div class="page-title-icon">
+          <mat-icon>drive_file_move</mat-icon>
+        </div>
+        <div class="page-title-box">
+          <h1>Migração de Pastas de Usuário (Known Folders)</h1>
+          <div class="page-subtitle">
+            Realocação oficial via <strong>Robocopy</strong> + <strong>SHSetKnownFolderPath (Win32)</strong> e Registro do Windows sem quebrar atalhos ou variáveis de ambiente
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button
+          *ngIf="nonDefaultFolders.length > 0"
+          type="button"
+          class="btn-subtle-warning"
+          (click)="restaurarTodasPadrao()"
+          [disabled]="isBusy || loadingInspect">
+          <mat-progress-spinner *ngIf="loadingRestoreKey === 'all'" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="loadingRestoreKey !== 'all'">settings_backup_restore</mat-icon>
+          <span>{{ loadingRestoreKey === 'all' ? 'Restaurando...' : 'Restaurar Padrão (' + nonDefaultFolders.length + ')' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn-outline"
+          (click)="carregarEstado(false)"
+          [disabled]="loadingInspect || isBusy">
+          <mat-progress-spinner *ngIf="loadingInspect" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="!loadingInspect">refresh</mat-icon>
+          <span>{{ loadingInspect ? 'Inspecionando...' : 'Atualizar Diagnóstico' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="state" class="profile-meta-strip">
+      <span class="meta-chip">
+        <mat-icon>person</mat-icon>
+        <strong>Perfil Ativo:</strong> {{ state.user_domain ? state.user_domain + '\\' : '' }}{{ state.username }}
+      </span>
+      <span class="meta-chip font-mono">
+        <mat-icon>folder_shared</mat-icon>
+        {{ state.user_profile }}
+      </span>
+      <span class="meta-chip" *ngIf="state.primary_source_drive">
+        <mat-icon>storage</mat-icon>
+        <strong>Disco Remetente:</strong> {{ state.primary_source_drive.letter }} ({{ state.primary_source_drive.free_formatted }} livres de {{ state.primary_source_drive.total_formatted }})
+      </span>
+      <span class="meta-chip meta-time">
+        <mat-icon>schedule</mat-icon>
+        Inspeção local: {{ state.inspected_at_local }}
+      </span>
+    </div>
+
+    <div *ngIf="loadingInspect" class="top-progress">
+      <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    </div>
+  </div>
+
+  <!-- ALERTA ONEDRIVE (QUANDO SINCRONIZAÇÃO ATIVA) -->
+  <div class="alert-banner alert-warning" *ngIf="state?.onedrive?.any_folder_synced">
+    <mat-icon class="alert-icon">cloud_sync</mat-icon>
+    <div class="alert-body">
+      <strong>Sincronização do Microsoft OneDrive detectada!</strong>
+      <p>
+        As pastas abaixo estão protegidas pelo backup do OneDrive. Pause ou desvincule o backup dessas pastas no aplicativo OneDrive antes de migrar para evitar conflitos de sincronização:
+      </p>
+      <ul class="alert-list">
+        <li *ngFor="let od of state!.onedrive.synced_folders">
+          <strong>{{ od.label }}</strong> — <span class="font-mono">{{ od.path }}</span>
+          <span *ngIf="od.reason" class="text-muted"> ({{ od.reason }})</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ALERTA .PST / DOCUMENTOS (EXIBIDO APENAS QUANDO SELECIONADO) -->
+  <div class="alert-banner alert-warning" *ngFor="let wf of selectedWarningFolders">
+    <mat-icon class="alert-icon">warning_amber</mat-icon>
+    <div class="alert-body">
+      <strong>{{ wf.label }} — {{ wf.warning_badge }}</strong>
+      <span *ngIf="wf.has_pst_files">
+        <strong> ({{ wf.pst_files.length }} arquivo(s) .PST encontrado(s) nesta pasta!)</strong>
+      </span>
+    </div>
+  </div>
+
+  <!-- ETAPA 1: SELEÇÃO DE ORIGEM (DISCO REMETENTE) -->
+  <div class="group-panel">
+    <div class="card-header">
+      <div class="card-header-left">
+        <span class="step-pill">Etapa 1</span>
+        <mat-icon class="section-icon">folder_special</mat-icon>
+        <div>
+          <h3>Seleção de Origem (Disco Remetente)</h3>
+          <p class="card-subtitle">Caminhos detectados automaticamente via API oficial SHGetKnownFolderPath e tamanho real ocupado</p>
+        </div>
+      </div>
+
+      <div class="selection-summary" *ngIf="state">
+        <span class="badge badge-info tabular">{{ selectedFolders.length }} selecionada(s)</span>
+        <span class="badge badge-success tabular">{{ selectedTotalFormatted }} • {{ selectedTotalFiles }} arquivo(s)</span>
+      </div>
+    </div>
+
+    <div *ngIf="loadingInspect && !state" class="loading-box">
+      <mat-progress-spinner mode="indeterminate" diameter="28"></mat-progress-spinner>
+      <span>Consultando Win32 Known Folders, Registro HKCU, OneDrive e tamanho das pastas...</span>
+    </div>
+
+    <div class="folders-grid" *ngIf="state">
+      <div
+        *ngFor="let f of folders"
+        class="folder-card"
+        [class.folder-selected]="selectedMap[f.key]"
+        [class.folder-onedrive]="f.onedrive_synced">
+
+        <label class="folder-card-top">
+          <input
+            type="checkbox"
+            [(ngModel)]="selectedMap[f.key]"
+            (ngModelChange)="onSelectionChanged()"
+            [disabled]="isBusy" />
+
+          <div class="folder-icon-wrap">
+            <mat-icon>{{ getFolderIcon(f.key) }}</mat-icon>
+          </div>
+
+          <div class="folder-title-wrap">
+            <div class="folder-title-row">
+              <span class="folder-name">{{ f.label }}</span>
+              <span *ngIf="f.recommended" class="badge badge-success">Recomendado</span>
+              <span *ngIf="!f.is_default" class="badge badge-info">Realocada ({{ f.drive_letter }})</span>
+              <span *ngIf="f.onedrive_synced" class="badge badge-danger">
+                <mat-icon class="mini-icon">cloud_sync</mat-icon>
+                OneDrive Ativo
+              </span>
+            </div>
+            <div class="folder-path font-mono" [title]="f.current_path">{{ f.current_path }}</div>
+          </div>
+
+          <div class="folder-size-box tabular">
+            <div class="folder-size-value">{{ f.size_formatted }}</div>
+            <div class="folder-size-meta">{{ f.file_count }} arquivo(s) • Disco {{ f.drive_letter }}</div>
+          </div>
+        </label>
+
+        <!-- Aviso especifico de OneDrive na pasta -->
+        <div *ngIf="f.onedrive_synced && f.onedrive_reason" class="folder-notice notice-red">
+          <mat-icon>cloud_off</mat-icon>
+          <span>{{ f.onedrive_reason }}</span>
+        </div>
+
+        <!-- Rodape da pasta: GUID + Acoes individuais (Abrir / Restaurar Padrao) -->
+        <div class="folder-card-footer">
+          <span class="guid-tag font-mono">GUID: {{ f.guid }}</span>
+
+          <div class="folder-card-actions">
+            <button
+              type="button"
+              class="btn-outline btn-sm"
+              (click)="abrirPastaExplorer(f.current_path)"
+              [disabled]="!f.exists || loadingOpenPath === f.current_path">
+              <mat-progress-spinner *ngIf="loadingOpenPath === f.current_path" mode="indeterminate" diameter="12"></mat-progress-spinner>
+              <mat-icon *ngIf="loadingOpenPath !== f.current_path">folder_open</mat-icon>
+              <span>Abrir</span>
+            </button>
+
+            <button
+              *ngIf="!f.is_default"
+              type="button"
+              class="btn-subtle-warning btn-sm"
+              (click)="restaurarPastaPadrao(f)"
+              [disabled]="isBusy">
+              <mat-progress-spinner *ngIf="loadingRestoreKey === f.key" mode="indeterminate" diameter="12"></mat-progress-spinner>
+              <mat-icon *ngIf="loadingRestoreKey !== f.key">settings_backup_restore</mat-icon>
+              <span>{{ loadingRestoreKey === f.key ? 'Restaurando...' : 'Restaurar Padrão' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ETAPA 2: SELEÇÃO DE DESTINO (DISCO DESTINO & PREVIEW) -->
+  <div class="group-panel" *ngIf="state">
+    <div class="card-header">
+      <div class="card-header-left">
+        <span class="step-pill">Etapa 2</span>
+        <mat-icon class="section-icon">save_alt</mat-icon>
+        <div>
+          <h3>Seleção de Destino (Disco Secundário & Mapeamento)</h3>
+          <p class="card-subtitle">Escolha a unidade local secundária com espaço livre suficiente e confirme o diretório base</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seletor de Unidades Secundarias Disponiveis -->
+    <div class="sub-section-label">Unidades Locais Secundárias Disponíveis</div>
+
+    <div *ngIf="secondaryDrives.length === 0" class="empty-drives-box">
+      <mat-icon>disc_full</mat-icon>
+      <div>
+        <strong>Nenhum disco local secundário disponível foi detectado.</strong>
+        <p>Somente a unidade do sistema ({{ state.system_drive }}) foi encontrada. Conecte ou crie uma partição local secundária (ex.: D:\) antes de migrar os dados.</p>
+      </div>
+    </div>
+
+    <div class="drives-grid" *ngIf="secondaryDrives.length > 0">
+      <button
+        type="button"
+        *ngFor="let d of secondaryDrives"
+        class="drive-card"
+        [class.drive-selected]="selectedDriveLetter === d.letter"
+        [class.drive-blocked]="isDriveInsufficient(d)"
+        [disabled]="isBusy || isDriveInsufficient(d)"
+        (click)="selecionarDiscoDestino(d)">
+
+        <div class="drive-card-head">
+          <div class="drive-title">
+            <mat-icon>storage</mat-icon>
+            <span>{{ d.letter }}</span>
+            <span class="drive-label">{{ d.label }}</span>
+          </div>
+          <span class="badge" [ngClass]="isDriveInsufficient(d) ? 'badge-danger' : 'badge-success'">
+            {{ isDriveInsufficient(d) ? 'Espaço Insuficiente' : d.file_system }}
+          </span>
+        </div>
+
+        <div class="drive-usage-track">
+          <div class="drive-usage-fill" [style.width.%]="d.used_percent" [class.fill-danger]="isDriveInsufficient(d) || d.used_percent >= 90"></div>
+        </div>
+
+        <div class="drive-metrics tabular">
+          <span><strong>{{ d.free_formatted }}</strong> livres</span>
+          <span class="text-muted">de {{ d.total_formatted }} ({{ d.used_percent }}% usado)</span>
+        </div>
+
+        <div *ngIf="isDriveInsufficient(d)" class="drive-blocked-hint">
+          Faltam {{ getDriveMissingSpace(d) }} para mover {{ selectedTotalFormatted }}.
+        </div>
+      </button>
+    </div>
+
+    <!-- Campo Diretorio Base de Destino + Botao Procurar -->
+    <div class="dest-controls">
+      <div class="form-field">
+        <label for="destBaseInput">Diretório Base de Destino <span class="required">*</span></label>
+        <div class="dest-input-row">
+          <input
+            id="destBaseInput"
+            type="text"
+            class="dest-input font-mono"
+            [class.input-invalid]="destinationTouched && realtimeValidationErrors.length > 0"
+            [(ngModel)]="destinationBase"
+            (ngModelChange)="onDestinationInputChange()"
+            maxlength="200"
+            [disabled]="isBusy"
+            placeholder="Ex.: D:\Armazenamento ou D:\Usuarios\NomeUsuario" />
+
+          <button
+            type="button"
+            class="btn-outline btn-browse"
+            (click)="procurarDiretorio()"
+            [disabled]="loadingBrowse || isBusy">
+            <mat-progress-spinner *ngIf="loadingBrowse" mode="indeterminate" diameter="14"></mat-progress-spinner>
+            <mat-icon *ngIf="!loadingBrowse">folder_open</mat-icon>
+            <span>{{ loadingBrowse ? 'Abrindo...' : 'Procurar...' }}</span>
+          </button>
+        </div>
+
+        <div class="preset-row" *ngIf="secondaryDrives.length > 0">
+          <span class="preset-label">Atalhos rápidos:</span>
+          <button type="button" class="btn-outline btn-sm" (click)="aplicarSugestaoCaminho('armazenamento')" [disabled]="isBusy">
+            {{ selectedDriveLetter || secondaryDrives[0].letter }}\Armazenamento
+          </button>
+          <button type="button" class="btn-outline btn-sm" (click)="aplicarSugestaoCaminho('usuarios')" [disabled]="isBusy">
+            {{ selectedDriveLetter || secondaryDrives[0].letter }}\Usuarios\{{ state.username }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Opcoes de Subpastas e Reinicio do Explorer -->
+      <div class="toggles-box">
+        <label class="toggle-item">
+          <input type="checkbox" [(ngModel)]="createSubfolders" (ngModelChange)="onCreateSubfoldersChange()" [disabled]="isBusy" />
+          <div>
+            <strong>Criar subpastas automaticamente com o nome original</strong>
+            <span class="toggle-desc">
+              Cria subpastas individuais (<code>\Downloads</code>, <code>\Desktop</code>, <code>\Documents</code>, <code>\Pictures</code>) dentro do destino base, evitando misturar arquivos na raiz.
+            </span>
+          </div>
+        </label>
+
+        <label class="toggle-item">
+          <input type="checkbox" [(ngModel)]="restartExplorer" (ngModelChange)="onRestartExplorerChange()" [disabled]="isBusy" />
+          <div>
+            <strong>Reiniciar Windows Explorer (explorer.exe) suavemente ao concluir</strong>
+            <span class="toggle-desc">
+              Aplica o broadcast <code>SHChangeNotify</code> e recarrega o Shell para que o Explorador de Arquivos e navegadores assumam os novos caminhos imediatamente sem reiniciar o PC.
+            </span>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Erros de validacao em tempo real -->
+    <div *ngIf="realtimeValidationErrors.length > 0 && (destinationTouched || selectedFolders.length > 0)" class="validation-box validation-error">
+      <mat-icon>error_outline</mat-icon>
+      <div>
+        <strong>Verificações Pré-Execução:</strong>
+        <ul>
+          <li *ngFor="let err of realtimeValidationErrors">{{ err }}</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Resultado da checagem de seguranca no servidor (permissao de escrita + OneDrive) -->
+    <div *ngIf="validationResult" class="validation-box" [ngClass]="validationResult.valid ? 'validation-ok' : 'validation-error'">
+      <mat-icon>{{ validationResult.valid ? 'verified_user' : 'gpp_bad' }}</mat-icon>
+      <div>
+        <strong>{{ validationResult.valid ? 'Safety Checks aprovados no servidor' : 'Pendências detectadas no servidor' }} ({{ validationResult.checked_at_local }})</strong>
+        <div *ngIf="validationResult.write_permission.writable" class="text-sm">
+          Permissão de escrita verificada em <span class="font-mono">{{ validationResult.write_permission.checked_dir }}</span>.
+        </div>
+        <ul *ngIf="validationResult.errors.length > 0">
+          <li *ngFor="let e of validationResult.errors">{{ e }}</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- PREVIEW DO MAPEAMENTO (ORIGEM ➔ DESTINO) -->
+    <div class="preview-block" *ngIf="previewRows.length > 0">
+      <div class="sub-section-label">Preview do Mapeamento (Origem ➔ Destino)</div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Pasta</th>
+              <th>Origem Atual</th>
+              <th class="col-arrow"></th>
+              <th>Destino Previsto</th>
+              <th>Tamanho</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of previewRows">
+              <td class="font-bold">{{ row.label }}</td>
+              <td class="font-mono path-cell">{{ row.sourcePath }}</td>
+              <td class="col-arrow"><mat-icon class="arrow-icon">east</mat-icon></td>
+              <td class="font-mono path-cell target-path">{{ row.targetPath || '—' }}</td>
+              <td class="tabular">{{ row.sizeFormatted }}</td>
+              <td>
+                <span *ngIf="row.nestedConflict" class="badge badge-danger">Conflito de Rota</span>
+                <span *ngIf="!row.nestedConflict && row.alreadyAtTarget" class="badge badge-info">Já no Destino</span>
+                <span *ngIf="!row.nestedConflict && !row.alreadyAtTarget && row.onedriveSynced" class="badge badge-warning">OneDrive Ativo</span>
+                <span *ngIf="!row.nestedConflict && !row.alreadyAtTarget && !row.onedriveSynced && row.targetPath" class="badge badge-success">Pronto</span>
+                <span *ngIf="!row.targetPath" class="badge badge-warning">Defina Destino</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Barra de Acoes da Etapa 2 -->
+    <div class="action-footer">
+      <button
+        type="button"
+        class="btn-outline"
+        (click)="executarValidacaoSeguranca()"
+        [disabled]="loadingValidate || isBusy || realtimeValidationErrors.length > 0">
+        <mat-progress-spinner *ngIf="loadingValidate" mode="indeterminate" diameter="14"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingValidate">verified_user</mat-icon>
+        <span>{{ loadingValidate ? 'Validando Permissões...' : 'Validar Permissões & Segurança' }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="btn-primary"
+        (click)="confirmarEIniciarMigracao()"
+        [disabled]="!canExecuteMigration || loadingValidate">
+        <mat-progress-spinner *ngIf="loadingMigrate" mode="indeterminate" diameter="14"></mat-progress-spinner>
+        <mat-icon *ngIf="!loadingMigrate">drive_file_move</mat-icon>
+        <span>{{ loadingMigrate ? 'Migrando Pastas...' : 'Iniciar Migração Segura' }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ETAPA 3: EXECUÇÃO E FEEDBACK EM TEMPO REAL (EXPANSÃO VERTICAL) -->
+  <div class="group-panel panel-expand">
+    <div class="card-header">
+      <div class="card-header-left">
+        <span class="step-pill">Etapa 3</span>
+        <mat-icon class="section-icon">terminal</mat-icon>
+        <div>
+          <h3>Execução em Tempo Real & Log de Operações</h3>
+          <p class="card-subtitle">Monitoramento de transferência Robocopy, atualização Win32 SHSetKnownFolderPath e arquivos bloqueados</p>
+        </div>
+      </div>
+
+      <span *ngIf="isBusy" class="badge badge-info tabular">Em andamento • {{ jobProgress }}%</span>
+      <span *ngIf="!isBusy && executionReport?.ok" class="badge badge-success">Concluído com Êxito</span>
+      <span *ngIf="!isBusy && (jobError || (executionReport && !executionReport.ok))" class="badge badge-danger">Concluído com Alertas/Erros</span>
+    </div>
+
+    <!-- Barra de Progresso Ativa ou Recente -->
+    <div *ngIf="isBusy || jobProgress > 0" class="progress-panel">
+      <div class="progress-top">
+        <div class="progress-status-title">{{ activeJobTitle || 'Operação de Known Folders' }}</div>
+        <div class="progress-pct tabular">
+          {{ jobProgress }}%
+          <span *ngIf="jobEta" class="progress-eta">• {{ jobEta }}</span>
+        </div>
+      </div>
+
+      <mat-progress-bar mode="determinate" [value]="jobProgress"></mat-progress-bar>
+
+      <div class="progress-metrics">
+        <div class="metric-item">
+          <span class="metric-label">Status:</span>
+          <span class="metric-val">{{ jobMessage }}</span>
+        </div>
+        <div class="metric-item" *ngIf="jobSpeedText">
+          <span class="metric-label">Velocidade:</span>
+          <span class="metric-val font-mono">{{ jobSpeedText }}</span>
+        </div>
+        <div class="metric-item" *ngIf="jobTransferredText">
+          <span class="metric-label">Transferido:</span>
+          <span class="metric-val font-mono">{{ jobTransferredText }}</span>
+        </div>
+      </div>
+
+      <div class="current-file-bar font-mono" *ngIf="jobCurrentFile">
+        <mat-icon>description</mat-icon>
+        <span>Arquivo atual: {{ jobCurrentFile }}</span>
+      </div>
+    </div>
+
+    <!-- Erro Global do Job -->
+    <div *ngIf="jobError" class="validation-box validation-error">
+      <mat-icon>error</mat-icon>
+      <div>
+        <strong>Falha na Execução:</strong>
+        <div>{{ jobError }}</div>
+      </div>
+    </div>
+
+    <!-- Resumo Pos-Execucao por Pasta -->
+    <div *ngIf="executionReport" class="report-section">
+      <div class="sub-section-label">
+        Resultado Oficial ({{ executionReport.executed_at_local }} • {{ executionReport.duration_seconds }}s • {{ executionReport.total_moved_formatted }})
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Pasta</th>
+              <th>Novo Caminho Verificado</th>
+              <th>SHSetKnownFolderPath</th>
+              <th>Registro HKCU</th>
+              <th>Status</th>
+              <th style="text-align: right;">Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of executionReport.results">
+              <td class="font-bold">{{ r.label }}</td>
+              <td class="font-mono path-cell">{{ r.verified_path || r.target_path }}</td>
+              <td class="font-mono">{{ r.hresult_hex || '—' }}</td>
+              <td>
+                <span class="badge" [ngClass]="r.registry_confirmed ? 'badge-success' : 'badge-warning'">
+                  {{ r.registry_confirmed ? 'Confirmado' : 'Não alterado' }}
+                </span>
+              </td>
+              <td>
+                <span class="badge"
+                  [ngClass]="r.status === 'success' ? 'badge-success' : (r.status === 'completed_with_warnings' ? 'badge-warning' : (r.status === 'skipped' ? 'badge-info' : 'badge-danger'))">
+                  {{ r.status === 'success' ? 'Migrada' : (r.status === 'completed_with_warnings' ? 'Com Avisos' : (r.status === 'skipped' ? 'Ignorada' : 'Erro')) }}
+                </span>
+                <div class="result-msg">{{ r.message }}</div>
+              </td>
+              <td style="text-align: right;">
+                <button
+                  type="button"
+                  class="btn-outline btn-sm"
+                  (click)="abrirPastaExplorer(r.verified_path || r.target_path)"
+                  [disabled]="loadingOpenPath === (r.verified_path || r.target_path)">
+                  <mat-icon>folder_open</mat-icon>
+                  <span>Abrir</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Lista de arquivos bloqueados / em uso registrados pelo Robocopy -->
+      <div *ngIf="executionReport.locked_files.length > 0" class="validation-box validation-error" style="margin-top: 10px;">
+        <mat-icon>lock</mat-icon>
+        <div>
+          <strong>Arquivos em uso / bloqueados durante o Robocopy ({{ executionReport.locked_files.length }}):</strong>
+          <div class="text-sm">Os arquivos abaixo permaneceram intactos na pasta de origem para evitar corrupção. Feche os aplicativos que os utilizam e mova-os manualmente se necessário.</div>
+          <ul class="font-mono locked-list">
+            <li *ngFor="let lf of executionReport.locked_files">{{ lf }}</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Console de Log em Tempo Real -->
+    <div class="log-console" *ngIf="jobLogs.length > 0; else emptyLogs">
+      <div *ngFor="let entry of jobLogs" class="log-line" [ngClass]="'log-' + entry.level">
+        <span class="log-time">[{{ entry.time }}]</span>
+        <span class="log-tag">{{ entry.level.toUpperCase() }}</span>
+        <span class="log-text">{{ entry.text }}</span>
+      </div>
+    </div>
+
+    <ng-template #emptyLogs>
+      <div class="empty-log-state">
+        <mat-icon>terminal</mat-icon>
+        <span>Selecione as pastas de origem e o disco de destino acima e clique em <strong>Iniciar Migração Segura</strong> para acompanhar o log técnico em tempo real.</span>
+      </div>
+    </ng-template>
+  </div>
+
+</div>

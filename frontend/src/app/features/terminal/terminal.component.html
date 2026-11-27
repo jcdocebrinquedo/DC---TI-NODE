@@ -90,7 +90,7 @@
     <!-- Console Interativo -->
     <div class="terminal-console" *ngIf="activeTab as tab" (click)="focusInput()">
       <div class="terminal-output" #outputViewport>
-        <pre *ngFor="let line of tab.lines" class="output-chunk" [ngClass]="'stream-' + line.stream">{{ line.text }}</pre>
+        <pre class="terminal-output-pre"><span *ngFor="let line of tab.lines" class="output-chunk" [ngClass]="'stream-' + line.stream">{{ line.text }}</span></pre>
       </div>
 
       <form class="terminal-input-row" (ngSubmit)="executarComando()">

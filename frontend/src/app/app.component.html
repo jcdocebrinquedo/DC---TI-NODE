@@ -137,6 +137,16 @@
         <mat-progress-bar *ngIf="preloader.isLoading('toolkit')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('toolkit')"></mat-progress-bar>
       </div>
 
+      <div class="nav-entry">
+        <a routerLink="/printers" routerLinkActive="active" class="nav-item" (click)="closeMobileMenu()">
+          <mat-icon class="nav-icon">print</mat-icon>
+          <div class="nav-labels">
+            <span class="nav-name">Impressoras & Drivers</span>
+            <span class="nav-desc">Filas e Drivers Rede</span>
+          </div>
+        </a>
+      </div>
+
       <div class="nav-section-title nav-section-spaced">Gestão & Documentação</div>
 
       <div class="nav-entry">
@@ -163,6 +173,16 @@
           </div>
         </a>
         <mat-progress-bar *ngIf="preloader.isLoading('users')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('users')"></mat-progress-bar>
+      </div>
+
+      <div class="nav-entry">
+        <a routerLink="/known-folders" routerLinkActive="active" class="nav-item" (click)="closeMobileMenu()">
+          <mat-icon class="nav-icon">drive_file_move</mat-icon>
+          <div class="nav-labels">
+            <span class="nav-name">Migração de Pastas</span>
+            <span class="nav-desc">Known Folders (Win32)</span>
+          </div>
+        </a>
       </div>
 
       <div class="nav-entry">

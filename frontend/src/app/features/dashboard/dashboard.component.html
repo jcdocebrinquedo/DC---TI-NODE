@@ -24,6 +24,41 @@
     </div>
   </div>
 
+  <!-- ALERTA HELPDESK.AGENT.EXE INATIVO -->
+  <div class="helpdesk-alert-banner" *ngIf="helpDeskAgentStatus && !helpDeskAgentStatus.is_active">
+    <div class="helpdesk-alert-left">
+      <div class="helpdesk-alert-icon">
+        <mat-icon>support_agent</mat-icon>
+      </div>
+      <div class="helpdesk-alert-content">
+        <div class="helpdesk-alert-title">Serviço HelpDesk.Agent.exe não está ativo neste computador</div>
+        <div class="helpdesk-alert-text">
+          O agente de suporte remoto não foi detectado em execução. Baixe e instale o Help Desk para manter a estação conectada ao atendimento.
+        </div>
+      </div>
+    </div>
+    <div class="helpdesk-alert-actions">
+      <button
+        type="button"
+        class="btn-helpdesk-recheck"
+        (click)="verificarHelpDeskAgent(true)"
+        [disabled]="checkingHelpDeskAgent || installingHelpDeskAgent">
+        <mat-icon *ngIf="!checkingHelpDeskAgent">refresh</mat-icon>
+        <mat-progress-spinner *ngIf="checkingHelpDeskAgent" mode="indeterminate" diameter="16"></mat-progress-spinner>
+        <span>{{ checkingHelpDeskAgent ? 'Verificando...' : 'Verificar novamente' }}</span>
+      </button>
+      <button
+        type="button"
+        class="btn-helpdesk-install"
+        (click)="instalarHelpDesk()"
+        [disabled]="installingHelpDeskAgent">
+        <mat-icon *ngIf="!installingHelpDeskAgent">download</mat-icon>
+        <mat-progress-spinner *ngIf="installingHelpDeskAgent" mode="indeterminate" diameter="16"></mat-progress-spinner>
+        <span>{{ installingHelpDeskAgent ? 'Abrindo instalador...' : 'Instalar Help Desk' }}</span>
+      </button>
+    </div>
+  </div>
+
   <!-- SKELETON LOADER (ZERO LAYOUT SHIFT) -->
   <ng-container *ngIf="loading">
     <div class="bento-grid">
@@ -124,6 +159,7 @@
               <th>Componente</th>
               <th>Diagnóstico / Causa</th>
               <th>Ação Preventiva Recomendada</th>
+              <th *ngIf="hasClearableRecommendations" class="col-action-right">Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -136,6 +172,19 @@
               <td class="font-bold">{{ rec.component }}</td>
               <td>{{ rec.issue }}</td>
               <td><strong>{{ rec.action }}</strong></td>
+              <td *ngIf="hasClearableRecommendations" class="col-action-right">
+                <button
+                  *ngIf="rec.clearable_log"
+                  type="button"
+                  class="btn-clear-log"
+                  (click)="limparRegistro(rec)"
+                  [disabled]="clearingLog || loading">
+                  <mat-icon *ngIf="!clearingLog">cleaning_services</mat-icon>
+                  <mat-progress-spinner *ngIf="clearingLog" mode="indeterminate" diameter="15"></mat-progress-spinner>
+                  <span>{{ clearingLog ? 'Limpando...' : 'Limpar Registro' }}</span>
+                </button>
+                <span *ngIf="!rec.clearable_log" class="text-muted-dash">—</span>
+              </td>
             </tr>
           </tbody>
         </table>

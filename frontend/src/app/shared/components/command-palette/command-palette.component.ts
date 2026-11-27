@@ -194,6 +194,7 @@ export class CommandPaletteComponent {
     { id: 'nav-toolkit', label: 'Ir para Otimização & Toolkit', category: 'Diagnóstico', icon: 'build', keywords: 'toolkit rede impressora bsod stress', action: () => this.router.navigate(['/toolkit']) },
     { id: 'nav-hostname', label: 'Ir para Hostname & DNS', category: 'Gestão', icon: 'badge', keywords: 'hostname nome computador dns', action: () => this.router.navigate(['/hostname']) },
     { id: 'nav-users', label: 'Ir para Usuários Locais', category: 'Gestão', icon: 'manage_accounts', keywords: 'usuarios contas admin', action: () => this.router.navigate(['/users']) },
+    { id: 'nav-known-folders', label: 'Ir para Migração de Pastas de Usuário (Known Folders)', category: 'Gestão', icon: 'drive_file_move', keywords: 'migracao pastas known folders downloads desktop documentos imagens onedrive disco', action: () => this.router.navigate(['/known-folders']) },
     { id: 'nav-os', label: 'Ir para Ordem de Serviço (PDF)', category: 'Documentação', icon: 'description', keywords: 'ordem servico os pdf relatorio', action: () => this.router.navigate(['/service-order']) },
     { id: 'act-new-chat', label: 'Iniciar Nova Conversa com IA', category: 'Ação Rápida', icon: 'add_comment', keywords: 'nova conversa limpar chat ia', action: () => { this.aiService.resetConversation(); this.router.navigate(['/ai-assistant']); this.toast.info('Nova conversa iniciada'); } }
   ];

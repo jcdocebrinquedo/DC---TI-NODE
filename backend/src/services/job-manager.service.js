@@ -26,6 +26,11 @@ class JobManagerService {
       progress: 0,
       message: 'Iniciando operação...',
       eta_text: 'Calculando tempo...',
+      current_file: '',
+      current_folder: '',
+      speed_text: '',
+      transferred_text: '',
+      logs: [],
       result: null,
       error: null,
       started_ms: Date.now(),
@@ -42,7 +47,7 @@ class JobManagerService {
     return job;
   }
 
-  updateJob(id, { progress, message, eta_text }) {
+  updateJob(id, { progress, message, eta_text, current_file, current_folder, speed_text, transferred_text, log } = {}) {
     const job = this.jobs.get(id);
     if (!job) return null;
     if (typeof progress === 'number') {
@@ -50,6 +55,31 @@ class JobManagerService {
     }
     if (typeof message === 'string' && message.trim()) {
       job.message = message.trim();
+    }
+    if (typeof current_file === 'string') {
+      job.current_file = current_file;
+    }
+    if (typeof current_folder === 'string') {
+      job.current_folder = current_folder;
+    }
+    if (typeof speed_text === 'string') {
+      job.speed_text = speed_text;
+    }
+    if (typeof transferred_text === 'string') {
+      job.transferred_text = transferred_text;
+    }
+    if (log && typeof log === 'object' && typeof log.text === 'string' && log.text.trim()) {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const time = log.time || `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      job.logs.push({
+        time,
+        level: log.level || 'info',
+        text: log.text.trim()
+      });
+      if (job.logs.length > 500) {
+        job.logs.splice(0, job.logs.length - 500);
+      }
     }
     if (typeof eta_text === 'string') {
       job.eta_text = eta_text;

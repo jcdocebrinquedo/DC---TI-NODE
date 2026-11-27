@@ -86,11 +86,25 @@ class TerminalService {
     child.stderr.setEncoding('utf8');
 
     child.stdout.on('data', (chunk) => {
-      pushEvent({ type: 'output', stream: 'stdout', data: chunk });
+      let clean = String(chunk).replace(/\0/g, '');
+      if (session.pendingEcho) {
+        const escaped = session.pendingEcho.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const stripped = clean.replace(new RegExp(`^\\s*${escaped}\\r?\\n?`), '');
+        if (stripped !== clean) {
+          session.pendingEcho = null;
+          clean = stripped;
+        }
+      }
+      if (clean) {
+        pushEvent({ type: 'output', stream: 'stdout', data: clean });
+      }
     });
 
     child.stderr.on('data', (chunk) => {
-      pushEvent({ type: 'output', stream: 'stderr', data: chunk });
+      const clean = String(chunk).replace(/\0/g, '');
+      if (clean) {
+        pushEvent({ type: 'output', stream: 'stderr', data: clean });
+      }
     });
 
     child.on('error', (err) => {
@@ -170,6 +184,7 @@ class TerminalService {
     }
 
     const text = String(input ?? '');
+    session.pendingEcho = text.trim() || null;
     const echoLine = `${session.shell === 'powershell' ? 'PS>' : '>'} ${text}\r\n`;
     const echoEvent = { type: 'output', stream: 'input', data: echoLine };
     session.buffer.push(echoEvent);

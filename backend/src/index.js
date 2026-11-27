@@ -18,6 +18,14 @@ const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Garante Content-Type UTF-8 nas respostas JSON da API (exceto streams SSE)
+app.use('/api', (req, res, next) => {
+  if (!req.path.endsWith('/stream')) {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  }
+  next();
+});
+
 // Inicia as pontes de serviço
 const bridge = new NativeBridge();
 const diagnosticService = new DiagnosticService(bridge);

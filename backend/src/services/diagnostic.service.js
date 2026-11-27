@@ -3,8 +3,10 @@
 const { exec } = require('node:child_process');
 const { promisify } = require('node:util');
 const { formatLocalDateTime } = require('../utils/local-date');
+const { KRYPTO_SHARE_PATH, runWithKryptoShare } = require('../utils/network-share');
 
 const execAsync = promisify(exec);
+const HELPDESK_INSTALLER_PATH = `${KRYPTO_SHARE_PATH}\\01 - Programas\\HelpDesk.Installer.exe`;
 
 function normalizeDiskSmartHealth(smart) {
   if (!smart || !Array.isArray(smart.disks)) return smart;
@@ -189,7 +191,8 @@ class DiagnosticService {
         severity: 'CRÍTICO',
         component: 'Estabilidade do Kernel (BSOD)',
         issue: `Foram registradas ${shutdownAnalysis.bsod_count} ocorrências de Tela Azul (Event ID 1001 BugCheck) no histórico do sistema.`,
-        action: "Executar o Módulo de Stress Test de CPU/Memória, atualizar drivers/BIOS e rodar 'sfc /scannow' + DISM."
+        action: "Executar o Módulo de Stress Test de CPU/Memória, atualizar drivers/BIOS e rodar 'sfc /scannow' + DISM.",
+        clearable_log: 'System'
       });
     }
 
@@ -200,7 +203,8 @@ class DiagnosticService {
         severity: 'MÉDIA',
         component: 'Energia e Desligamento (Event ID 41/6008)',
         issue: `Foram contabilizados ${shutdownAnalysis.forced_shutdowns_count} desligamentos forçados por botão ou quedas de energia.`,
-        action: 'Orientar o usuário a encerrar o Windows pelo menu Iniciar e verificar nobreak/fonte de alimentação.'
+        action: 'Orientar o usuário a encerrar o Windows pelo menu Iniciar e verificar nobreak/fonte de alimentação.',
+        clearable_log: 'System'
       });
     }
 
@@ -232,6 +236,39 @@ class DiagnosticService {
       battery,
       shutdown_analysis: shutdownAnalysis,
       recommendations
+    };
+  }
+
+  /**
+   * Limpa o canal de log do Windows Event Viewer (ex: 'System') no computador local
+   * para reiniciar a contagem de eventos críticos e recalcula o diagnóstico completo.
+   * @param {string} channel
+   */
+  async clearEventLog(channel = 'System') {
+    const allowedChannels = new Set(['System', 'Application']);
+    const targetChannel = typeof channel === 'string' && allowedChannels.has(channel.trim())
+      ? channel.trim()
+      : 'System';
+
+    try {
+      await execAsync(`wevtutil cl "${targetChannel}"`, { timeout: 15000 });
+    } catch (err) {
+      const rawMsg = `${err?.stderr || ''} ${err?.stdout || ''} ${err?.message || ''}`.toLowerCase();
+      if (rawMsg.includes('access is denied') || rawMsg.includes('acesso negado') || err?.code === 5) {
+        const accessErr = new Error(
+          `Permissão de Administrador necessária para limpar o registro de eventos (${targetChannel}). Execute o DC - TI como Administrador.`
+        );
+        accessErr.statusCode = 403;
+        throw accessErr;
+      }
+      throw new Error(`Falha ao limpar o registro de eventos (${targetChannel}): ${err?.stderr?.trim() || err?.message || 'erro desconhecido'}`);
+    }
+
+    const report = await this.runFullDiagnostic();
+    return {
+      cleared_channel: targetChannel,
+      cleared_at_local: formatLocalDateTime(),
+      report
     };
   }
 
@@ -293,6 +330,65 @@ class DiagnosticService {
     if (!Array.isArray(parsed.ram_modules)) parsed.ram_modules = parsed.ram_modules ? [parsed.ram_modules] : [];
     if (!Array.isArray(parsed.gpus)) parsed.gpus = parsed.gpus ? [parsed.gpus] : [];
     return parsed;
+  }
+
+  /**
+   * Verifica se o processo ou serviço HelpDesk.Agent.exe está ativo no computador.
+   */
+  async checkHelpDeskAgentStatus() {
+    if (process.platform !== 'win32') {
+      return {
+        is_active: false,
+        process_running: false,
+        process_id: null,
+        service_found: false,
+        service_name: null,
+        service_state: null,
+        installer_path: HELPDESK_INSTALLER_PATH,
+        checked_at_local: formatLocalDateTime()
+      };
+    }
+
+    const ps = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $proc = Get-CimInstance Win32_Process -Filter "Name = 'HelpDesk.Agent.exe'" -ErrorAction SilentlyContinue | Select-Object -First 1
+      $svc = Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-Object { $_.PathName -match 'HelpDesk\\.Agent\\.exe' } | Select-Object -First 1
+      $procRunning = $null -ne $proc
+      $svcRunning = ($null -ne $svc) -and ($svc.State -eq 'Running')
+      [PSCustomObject]@{
+        is_active = ($procRunning -or $svcRunning)
+        process_running = $procRunning
+        process_id = if ($proc) { [int]$proc.ProcessId } else { $null }
+        service_found = ($null -ne $svc)
+        service_name = if ($svc) { $svc.Name } else { $null }
+        service_state = if ($svc) { $svc.State } else { $null }
+      } | ConvertTo-Json -Compress
+    `;
+
+    const encoded = Buffer.from(ps, 'utf16le').toString('base64');
+    const { stdout } = await execAsync(`powershell -NoProfile -NonInteractive -EncodedCommand ${encoded}`, {
+      windowsHide: true,
+      timeout: 15000,
+      maxBuffer: 1024 * 1024 * 2
+    });
+
+    const parsed = JSON.parse(stdout.trim());
+    return {
+      ...parsed,
+      installer_path: HELPDESK_INSTALLER_PATH,
+      checked_at_local: formatLocalDateTime()
+    };
+  }
+
+  /**
+   * Inicia o instalador HelpDesk.Installer.exe diretamente do compartilhamento de rede.
+   */
+  async launchHelpDeskInstaller() {
+    const result = await runWithKryptoShare(HELPDESK_INSTALLER_PATH, false);
+    return {
+      ...result,
+      launched_at_local: formatLocalDateTime()
+    };
   }
 }
 

@@ -16,13 +16,14 @@ import {
 } from '../../core/services/system-features.service';
 import { TabPreloaderService } from '../../core/services/tab-preloader.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { BrowserDownloadsComponent } from '../browser-downloads/browser-downloads.component';
 
-type ToolkitTab = 'network' | 'printers' | 'crashes' | 'stress' | 'runbooks';
+type ToolkitTab = 'network' | 'printers' | 'crashes' | 'stress' | 'downloads' | 'runbooks';
 
 @Component({
   selector: 'app-toolkit',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule, MatProgressBarModule, MatDialogModule],
+  imports: [CommonModule, FormsModule, MatIconModule, MatProgressSpinnerModule, MatProgressBarModule, MatDialogModule, BrowserDownloadsComponent],
   templateUrl: './toolkit.component.html',
   styleUrls: ['./toolkit.component.css']
 })
@@ -96,7 +97,7 @@ export class ToolkitComponent implements OnInit {
   }
 
   isSubTabLoading(tab: ToolkitTab): boolean {
-    if (tab === 'stress') return false;
+    if (tab === 'stress' || tab === 'downloads') return false;
     return this.preloader.isLoading(`tk:${tab}`);
   }
 

@@ -2,6 +2,12 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, interval, startWith, switchMap, map, takeWhile } from 'rxjs';
 
+export interface JobLogEntry {
+  time: string;
+  level: 'info' | 'success' | 'warning' | 'error';
+  text: string;
+}
+
 export interface JobStatus<T = any> {
   id: string;
   title: string;
@@ -9,6 +15,11 @@ export interface JobStatus<T = any> {
   progress: number;
   message: string;
   eta_text?: string;
+  current_file?: string;
+  current_folder?: string;
+  speed_text?: string;
+  transferred_text?: string;
+  logs?: JobLogEntry[];
   result: T | null;
   error: string | null;
   started_at: string;

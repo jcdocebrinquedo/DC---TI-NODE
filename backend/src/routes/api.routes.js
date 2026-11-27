@@ -17,6 +17,8 @@ const { printerManagerService } = require('../services/printer-manager.service')
 const { windowsUpdateService } = require('../services/windows-update.service');
 const { userManagementService } = require('../services/user-management.service');
 const { jobManagerService } = require('../services/job-manager.service');
+const { knownFoldersService } = require('../services/known-folders.service');
+const { browserDownloadsService } = require('../services/browser-downloads.service');
 const outlookConfigService = require('../services/outlook-config.service');
 
 function createApiRouter(bridge, diagnosticService, cleanupService, repairService, serviceOrderService, aiAgentService, aiConfigService) {
@@ -276,6 +278,39 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     try {
       const report = await diagnosticService.runFullDiagnostic();
       res.json({ ok: true, data: report });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/diagnostic/clear-event-log', async (req, res, next) => {
+    try {
+      const channel = req.body?.channel || 'System';
+      const result = await diagnosticService.clearEventLog(channel);
+      sessionStore.addAction(`Registro de eventos do Windows (${result.cleared_channel}) limpo para reiniciar verificação de saúde.`);
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      if (e?.statusCode) {
+        return res.status(e.statusCode).json({ ok: false, error: e.message });
+      }
+      next(e);
+    }
+  });
+
+  router.get('/diagnostic/helpdesk-agent-status', async (req, res, next) => {
+    try {
+      const status = await diagnosticService.checkHelpDeskAgentStatus();
+      res.json({ ok: true, data: status });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/diagnostic/helpdesk-agent-install', async (req, res, next) => {
+    try {
+      const result = await diagnosticService.launchHelpDeskInstaller();
+      sessionStore.addAction('Instalador do HelpDesk (HelpDesk.Installer.exe) iniciado via compartilhamento de rede.');
+      res.json({ ok: true, data: result });
     } catch (e) {
       next(e);
     }
@@ -893,6 +928,97 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     }
   });
 
+  router.get('/printers/drivers', (req, res, next) => {
+    try {
+      const catalog = printerManagerService.getDriversCatalog();
+      res.json({ ok: true, data: catalog });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/printers/drivers/install', async (req, res, next) => {
+    try {
+      const result = await printerManagerService.launchDriver(req.body?.driverId);
+      const extraNote = result.autoShareWatching
+        ? " Usuário administrador 'impressora' configurado e compartilhamento automático da HL-1202 agendado."
+        : '';
+      sessionStore.addAction(
+        `Instalador de driver de impressora '${result.driver.model} (${result.driver.windowsLabel})' iniciado via credencial temporária (${result.driver.fileName}).${extraNote}`
+      );
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.get('/printers/hl1202-share-status', (req, res) => {
+    res.json({ ok: true, data: printerManagerService.getHl1202AutoShareState() });
+  });
+
+  router.post('/printers/hl1202-share-now', async (req, res, next) => {
+    try {
+      const result = await printerManagerService.shareHl1202Printer();
+      if (result.ok && result.found) {
+        const names = (result.shared || []).map((s) => `${s.name} (\\\\${s.shareName})`).join(', ');
+        sessionStore.addAction(`Impressora HL-1202 compartilhada na rede: ${names}.`);
+      }
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Impressoras Compartilhadas por IP (Conectar Impressora)
+  router.get('/printers/shared', async (req, res, next) => {
+    try {
+      const list = await printerManagerService.listRegisteredSharedPrinters();
+      res.json({ ok: true, data: list });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/printers/shared', async (req, res, next) => {
+    try {
+      const created = await printerManagerService.registerSharedPrinter(req.body || {});
+      res.json({ ok: true, data: created });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.delete('/printers/shared/:id', async (req, res, next) => {
+    try {
+      const result = await printerManagerService.removeRegisteredSharedPrinter(req.params.id);
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/printers/shared/connect', async (req, res, next) => {
+    try {
+      const result = await printerManagerService.connectSharedPrinterByIp(req.body || {});
+      const installedNames = (result.installed || []).map((i) => i.uncPath).join(', ');
+      if (installedNames) {
+        sessionStore.addAction(`Impressora compartilhada conectada e instalada via IP (${result.ip}): ${installedNames}.`);
+      }
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/printers/drivers/open-folder', async (req, res, next) => {
+    try {
+      const result = await printerManagerService.openDriversFolder();
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   // 16. Windows Update (Status, Reparo, Desabilitação Permanente e Reativação)
   router.get('/windows-update/status', async (req, res, next) => {
     try {
@@ -1022,6 +1148,143 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
       })
       .catch((err) => jobManagerService.failJob(job.id, err.message));
     res.json({ ok: true, data: { job_id: job.id } });
+  });
+
+  // 19. Migração de Pastas de Usuário (Windows Known Folders)
+  router.get('/known-folders/inspect', async (req, res, next) => {
+    try {
+      const state = await knownFoldersService.inspectState();
+      res.json({ ok: true, data: state });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/known-folders/validate', async (req, res, next) => {
+    try {
+      const validation = await knownFoldersService.validateMigration(req.body || {});
+      res.json({ ok: true, data: validation });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/known-folders/browse', async (req, res, next) => {
+    try {
+      const initialPath = typeof req.body?.initial_path === 'string' ? req.body.initial_path : '';
+      const result = await knownFoldersService.browseFolder(initialPath);
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/known-folders/migrate-async', async (req, res, next) => {
+    try {
+      // Pré-validação síncrona antes de abrir o job para retornar HTTP 422 imediatamente em caso de bloqueio
+      const precheck = await knownFoldersService.validateMigration(req.body || {});
+      if (!precheck.valid) {
+        return res.status(422).json({
+          ok: false,
+          error: {
+            code: 'E_VALIDATION',
+            message: precheck.errors[0] || 'Falha nas verificações de segurança pré-migração.',
+            details: { errors: precheck.errors, has_onedrive_blocker: precheck.has_onedrive_blocker }
+          }
+        });
+      }
+
+      const job = jobManagerService.createJob('Migração de Pastas de Usuário (Known Folders)');
+      knownFoldersService.migrateFolders(req.body || {}, (p) => jobManagerService.updateJob(job.id, p))
+        .then((result) => {
+          const movedNames = (result.results || [])
+            .filter(r => r.pointer_updated)
+            .map(r => `${r.label} -> ${r.target_path}`)
+            .join('; ');
+          if (movedNames) {
+            sessionStore.addAction(`Migração de Pastas de Usuário (Known Folders) via SHSetKnownFolderPath: ${movedNames}.`);
+          }
+          const summary = result.ok
+            ? `Migração concluída com sucesso (${result.succeeded_count} pasta(s), ${result.total_moved_formatted}).`
+            : `Migração finalizada com ${result.succeeded_count} sucesso(s) e ${result.failed_count} erro(s).`;
+          jobManagerService.completeJob(job.id, result, summary);
+        })
+        .catch((err) => jobManagerService.failJob(job.id, err.message));
+
+      res.json({ ok: true, data: { job_id: job.id } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/known-folders/restore-async', (req, res) => {
+    const job = jobManagerService.createJob('Restauração Padrão de Pastas de Usuário (%USERPROFILE%)');
+    knownFoldersService.restoreDefaultFolders(req.body || {}, (p) => jobManagerService.updateJob(job.id, p))
+      .then((result) => {
+        const restoredNames = (result.results || [])
+          .filter(r => r.pointer_updated)
+          .map(r => `${r.label} -> ${r.target_path}`)
+          .join('; ');
+        if (restoredNames) {
+          sessionStore.addAction(`Restauração de Pastas de Usuário ao padrão (%USERPROFILE%): ${restoredNames}.`);
+        }
+        const summary = result.ok
+          ? `Restauração padrão concluída (${result.succeeded_count} pasta(s)).`
+          : `Restauração finalizada com ${result.succeeded_count} sucesso(s) e ${result.failed_count} erro(s).`;
+        jobManagerService.completeJob(job.id, result, summary);
+      })
+      .catch((err) => jobManagerService.failJob(job.id, err.message));
+
+    res.json({ ok: true, data: { job_id: job.id } });
+  });
+
+  // 20. Redirecionamento Global de Downloads de Navegadores
+  router.get('/browser-downloads/inspect', async (req, res, next) => {
+    try {
+      const state = await browserDownloadsService.inspect();
+      res.json({ ok: true, data: state });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/browser-downloads/browse', async (req, res, next) => {
+    try {
+      const initialPath = typeof req.body?.initialPath === 'string' ? req.body.initialPath : '';
+      const result = await knownFoldersService.browseFolder(initialPath);
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/browser-downloads/apply', async (req, res, next) => {
+    try {
+      const result = await browserDownloadsService.apply(req.body || {});
+      const appliedCount = (result.appliedPolicies || []).filter((p) => p.applied).length;
+      if (result.success) {
+        sessionStore.addAction(
+          `Redirecionamento Global de Downloads de Navegadores para "${result.targetPath}" (${appliedCount} política(s) Chromium, ${result.firefoxProfiles || 0} perfil(is) Firefox).`
+        );
+      }
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/browser-downloads/restore', async (req, res, next) => {
+    try {
+      const result = await browserDownloadsService.restore(req.body || {});
+      if (result.success) {
+        sessionStore.addAction(
+          'Restauração padrão do diretório de Downloads dos navegadores e Known Folder (%USERPROFILE%\\Downloads).'
+        );
+      }
+      res.json({ ok: true, data: result });
+    } catch (e) {
+      next(e);
+    }
   });
 
   return router;

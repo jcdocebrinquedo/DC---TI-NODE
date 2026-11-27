@@ -7,6 +7,13 @@ export interface SmartRecommendation {
   component: string;
   issue: string;
   action: string;
+  clearable_log?: string;
+}
+
+export interface ClearEventLogResponse {
+  cleared_channel: string;
+  cleared_at_local: string;
+  report: FullDiagnosticReport;
 }
 
 export interface VolumeSpaceInfo {
@@ -55,6 +62,25 @@ export interface FullDiagnosticReport {
   recommendations: SmartRecommendation[];
 }
 
+export interface HelpDeskAgentStatus {
+  is_active: boolean;
+  process_running: boolean;
+  process_id: number | null;
+  service_found: boolean;
+  service_name: string | null;
+  service_state: string | null;
+  installer_path: string;
+  checked_at_local: string;
+}
+
+export interface HelpDeskInstallerResult {
+  ok: boolean;
+  target_path: string;
+  pid: number;
+  message: string;
+  launched_at_local: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -65,6 +91,18 @@ export class DashboardService {
 
   getFullDiagnostic(): Observable<{ ok: boolean; data: FullDiagnosticReport }> {
     return this.http.get<{ ok: boolean; data: FullDiagnosticReport }>(this.apiUrl);
+  }
+
+  clearEventLog(channel = 'System'): Observable<{ ok: boolean; data: ClearEventLogResponse }> {
+    return this.http.post<{ ok: boolean; data: ClearEventLogResponse }>('/api/diagnostic/clear-event-log', { channel });
+  }
+
+  getHelpDeskAgentStatus(): Observable<{ ok: boolean; data: HelpDeskAgentStatus }> {
+    return this.http.get<{ ok: boolean; data: HelpDeskAgentStatus }>('/api/diagnostic/helpdesk-agent-status');
+  }
+
+  installHelpDeskAgent(): Observable<{ ok: boolean; data: HelpDeskInstallerResult }> {
+    return this.http.post<{ ok: boolean; data: HelpDeskInstallerResult }>('/api/diagnostic/helpdesk-agent-install', {});
   }
 }
 

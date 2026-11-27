@@ -11,6 +11,7 @@ import { AiAssistantComponent } from './features/ai-assistant/ai-assistant.compo
 import { ToolkitComponent } from './features/toolkit/toolkit.component';
 import { TerminalComponent } from './features/terminal/terminal.component';
 import { InventorySoftwaresComponent } from './features/inventory-softwares/inventory-softwares.component';
+import { KnownFoldersComponent } from './features/known-folders/known-folders.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
@@ -19,8 +20,13 @@ export const routes: Routes = [
   { path: 'terminal', component: TerminalComponent },
   { path: 'inventory', component: InventorySoftwaresComponent },
   { path: 'toolkit', component: ToolkitComponent },
+  {
+    path: 'printers',
+    loadComponent: () => import('./features/printers/printers.component').then((m) => m.PrintersComponent)
+  },
   { path: 'hostname', component: HostnameComponent },
   { path: 'users', component: UsersComponent },
+  { path: 'known-folders', component: KnownFoldersComponent },
   { path: 'storage', component: StorageComponent },
   { path: 'cleanup', component: CleanupComponent },
   { path: 'repair', component: RepairComponent },

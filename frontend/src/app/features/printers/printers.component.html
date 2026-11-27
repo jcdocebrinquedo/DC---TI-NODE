@@ -1,0 +1,367 @@
+<div class="page-container">
+
+  <!-- GRUPO 1: CABEÇALHO -->
+  <div class="group-panel">
+    <div class="page-header">
+      <div class="header-main">
+        <div class="page-title-icon">
+          <mat-icon>print</mat-icon>
+        </div>
+        <div class="page-title-box">
+          <h1>Impressoras & Drivers Corporativos</h1>
+          <div class="page-subtitle">
+            Instalação direta de drivers na rede (<code>192.168.13.10</code> com credencial temporária <code>instalador.krypto</code>) e gestão de filas locais
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="btn-outline"
+          (click)="abrirPastaDrivers()"
+          [disabled]="loadingOpenFolder || loadingDriverId !== null">
+          <mat-progress-spinner *ngIf="loadingOpenFolder" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="!loadingOpenFolder">folder_shared</mat-icon>
+          <span>{{ loadingOpenFolder ? 'Autenticando...' : 'Abrir Pasta na Rede' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn-outline"
+          (click)="carregarImpressoras()"
+          [disabled]="loadingPrinters">
+          <mat-progress-spinner *ngIf="loadingPrinters" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="!loadingPrinters">refresh</mat-icon>
+          <span>Atualizar Filas</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="printers-meta-strip" *ngIf="catalog">
+      <span class="meta-chip">
+        <mat-icon>desktop_windows</mat-icon>
+        <strong>Sistema Detectado:</strong> {{ catalog.detectedWindowsLabel }} (Build {{ catalog.buildNumber }})
+      </span>
+      <span class="meta-chip font-mono">
+        <mat-icon>lan</mat-icon>
+        {{ catalog.folderPath }}
+      </span>
+      <span class="meta-chip">
+        <mat-icon>vpn_key</mat-icon>
+        Credencial temporária: <strong>instalador.krypto</strong>
+      </span>
+    </div>
+
+    <div class="printers-tabs">
+      <button type="button" class="tab-btn" [class.active]="activeTab === 'drivers'" (click)="setTab('drivers')">
+        <mat-icon>install_desktop</mat-icon>
+        <span>Drivers & Filas Locais</span>
+      </button>
+      <button type="button" class="tab-btn" [class.active]="activeTab === 'connect'" (click)="setTab('connect')">
+        <mat-icon>settings_ethernet</mat-icon>
+        <span>Conectar Impressora (IP)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: DRIVERS E FILAS LOCAIS -->
+  <ng-container *ngIf="activeTab === 'drivers'">
+  <!-- GRUPO 2: DRIVERS DE IMPRESSORAS -->
+  <div class="group-panel">
+    <div class="card-header">
+      <div class="header-title-row">
+        <mat-icon class="section-icon">install_desktop</mat-icon>
+        <div>
+          <h3>Instaladores de Drivers Disponíveis</h3>
+          <div class="card-subtitle">Selecione o modelo da impressora e a versão do Windows correspondente</div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="loadingCatalog" class="loading-state">
+      <mat-progress-spinner mode="indeterminate" diameter="22"></mat-progress-spinner>
+      <span>Carregando catálogo de drivers...</span>
+    </div>
+
+    <div class="drivers-grid" *ngIf="!loadingCatalog && modelGroups.length > 0">
+      <div class="driver-model-card" *ngFor="let group of modelGroups">
+        <div class="driver-model-header">
+          <div class="driver-model-icon">
+            <mat-icon>print</mat-icon>
+          </div>
+          <div style="flex: 1;">
+            <h4>{{ group.model }}</h4>
+            <p>{{ group.subtitle }}</p>
+          </div>
+          <button
+            *ngIf="group.modelCode === 'hl1202'"
+            type="button"
+            class="btn-outline btn-sm"
+            (click)="compartilharHl1202Agora()"
+            [disabled]="loadingShareHl1202"
+            title="Compartilhar HL-1202 instalada na rede">
+            <mat-progress-spinner *ngIf="loadingShareHl1202" mode="indeterminate" diameter="12"></mat-progress-spinner>
+            <mat-icon *ngIf="!loadingShareHl1202">share</mat-icon>
+            <span>Compartilhar HL-1202</span>
+          </button>
+        </div>
+
+        <div
+          *ngIf="group.modelCode === 'hl1202' && (hl1202UserReady || (hl1202ShareState && hl1202ShareState.status !== 'idle'))"
+          style="font-size: 12px; padding: 8px 10px; border-radius: 7px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; display: flex; flex-direction: column; gap: 3px;">
+          <div *ngIf="hl1202UserReady">
+            <strong>Conta Admin configurada:</strong> usuário <code>impressora</code> / senha <code>impressora</code> (Administradores)
+          </div>
+          <div *ngIf="hl1202ShareState && hl1202ShareState.status !== 'idle'">
+            <strong>Compartilhamento em rede:</strong> {{ hl1202ShareState.message }}
+          </div>
+        </div>
+
+        <div class="driver-versions-list">
+          <div
+            class="driver-version-row"
+            *ngFor="let drv of group.drivers"
+            [class.recommended]="drv.recommended">
+            <div class="driver-version-info">
+              <div class="driver-version-title">
+                <span>{{ drv.windowsLabel }}</span>
+                <span class="badge badge-recommended" *ngIf="drv.recommended">Recomendado</span>
+              </div>
+              <div class="driver-version-meta font-mono">
+                {{ drv.fileName }} • {{ drv.sizeLabel }}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              [class]="drv.recommended ? 'btn-primary' : 'btn-outline'"
+              (click)="executarDriver(drv)"
+              [disabled]="loadingDriverId !== null || loadingOpenFolder">
+              <mat-progress-spinner
+                *ngIf="loadingDriverId === drv.id"
+                mode="indeterminate"
+                diameter="14">
+              </mat-progress-spinner>
+              <mat-icon *ngIf="loadingDriverId !== drv.id">play_arrow</mat-icon>
+              <span>{{ loadingDriverId === drv.id ? 'Abrindo...' : 'Instalar (' + drv.windowsVersion.toUpperCase() + ')' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRUPO 3: GERENCIADOR DE IMPRESSORAS INSTALADAS E FILAS -->
+  <div class="group-panel panel-expand">
+    <div class="card-header">
+      <div class="header-title-row">
+        <mat-icon class="section-icon">queue</mat-icon>
+        <div>
+          <h3>Impressoras Instaladas & Filas de Impressão</h3>
+          <div class="card-subtitle">Limpe trabalhos travados, defina a impressora padrão ou envie página de teste</div>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="loadingPrinters" class="loading-state">
+      <mat-progress-spinner mode="indeterminate" diameter="24"></mat-progress-spinner>
+      <span>Carregando impressoras e filas...</span>
+    </div>
+
+    <div *ngIf="!loadingPrinters && printers.length === 0" class="empty-state">
+      Nenhuma impressora encontrada nesta estação.
+    </div>
+
+    <div *ngIf="!loadingPrinters && printers.length > 0" class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Impressora</th>
+            <th>Porta / Tipo</th>
+            <th>Status</th>
+            <th>Fila</th>
+            <th class="col-actions">Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of printers">
+            <td>
+              <div class="font-bold">
+                {{ p.name }}
+                <span *ngIf="p.is_default" class="badge badge-success">PADRÃO</span>
+              </div>
+              <div class="card-meta">{{ p.driver_name }}</div>
+            </td>
+            <td class="font-mono">{{ p.port_name }} ({{ p.type }})</td>
+            <td>
+              <span class="badge" [ngClass]="p.printer_status === 'Normal' ? 'badge-success' : 'badge-warning'">
+                {{ p.printer_status }}
+              </span>
+            </td>
+            <td>{{ p.jobs_count }} trab.</td>
+            <td class="col-actions">
+              <div class="table-actions">
+                <button
+                  type="button"
+                  class="btn-outline btn-sm"
+                  (click)="limparFila(p)"
+                  [disabled]="loadingQueueAction !== null">
+                  <mat-progress-spinner *ngIf="loadingQueueAction === 'clear:' + p.name" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                  <span>Limpar Fila</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-outline btn-sm"
+                  *ngIf="!p.is_default"
+                  (click)="definirPadrao(p)"
+                  [disabled]="loadingQueueAction !== null">
+                  <mat-progress-spinner *ngIf="loadingQueueAction === 'default:' + p.name" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                  <span>Padrão</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-outline btn-sm"
+                  (click)="imprimirTeste(p)"
+                  [disabled]="loadingQueueAction !== null">
+                  <mat-progress-spinner *ngIf="loadingQueueAction === 'test:' + p.name" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                  <span>Teste</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  </ng-container>
+
+  <!-- TAB 2: CONECTAR IMPRESSORA COMPARTILHADA POR IP -->
+  <ng-container *ngIf="activeTab === 'connect'">
+    <div class="group-panel">
+      <div class="card-header">
+        <div class="header-title-row">
+          <mat-icon class="section-icon">add_link</mat-icon>
+          <div>
+            <h3>Cadastrar e Conectar Impressora Compartilhada</h3>
+            <div class="card-subtitle">
+              Acessa o IP informado usando automaticamente as credenciais <code>impressora</code> / <code>impressora</code> e instala a impressora compartilhada
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="connect-form-grid">
+        <div class="form-field">
+          <label>Nome / Setor (opcional)</label>
+          <input
+            type="text"
+            class="field-input"
+            [(ngModel)]="newSharedName"
+            placeholder="Ex.: Expedição HL-1202"
+            [disabled]="loadingConnectKey !== null || loadingRegisterShared" />
+        </div>
+
+        <div class="form-field">
+          <label>Endereço IP do Computador</label>
+          <input
+            type="text"
+            class="field-input font-mono"
+            [(ngModel)]="newSharedIp"
+            placeholder="Ex.: 192.168.13.216"
+            [disabled]="loadingConnectKey !== null || loadingRegisterShared" />
+        </div>
+
+        <div class="connect-form-actions">
+          <button
+            type="button"
+            class="btn-primary"
+            (click)="cadastrarEConectar()"
+            [disabled]="loadingConnectKey !== null || loadingRegisterShared || !newSharedIp.trim()">
+            <mat-progress-spinner *ngIf="loadingConnectKey === 'new'" mode="indeterminate" diameter="14"></mat-progress-spinner>
+            <mat-icon *ngIf="loadingConnectKey !== 'new'">link</mat-icon>
+            <span>{{ loadingConnectKey === 'new' ? 'Conectando...' : 'Cadastrar e Conectar' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn-outline"
+            (click)="apenasCadastrar()"
+            [disabled]="loadingConnectKey !== null || loadingRegisterShared || !newSharedIp.trim()">
+            <mat-progress-spinner *ngIf="loadingRegisterShared" mode="indeterminate" diameter="14"></mat-progress-spinner>
+            <mat-icon *ngIf="!loadingRegisterShared">bookmark_add</mat-icon>
+            <span>Apenas Cadastrar</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="group-panel panel-expand">
+      <div class="card-header">
+        <div class="header-title-row">
+          <mat-icon class="section-icon">lan</mat-icon>
+          <div>
+            <h3>Impressoras Compartilhadas Cadastradas</h3>
+            <div class="card-subtitle">Clique em Conectar para autenticar com <code>impressora / impressora</code> e instalar na estação</div>
+          </div>
+        </div>
+        <button type="button" class="btn-outline btn-sm" (click)="carregarImpressorasCompartilhadas()" [disabled]="loadingSharedList">
+          <mat-icon>refresh</mat-icon>
+          <span>Atualizar</span>
+        </button>
+      </div>
+
+      <div *ngIf="loadingSharedList" class="loading-state">
+        <mat-progress-spinner mode="indeterminate" diameter="22"></mat-progress-spinner>
+        <span>Carregando cadastro...</span>
+      </div>
+
+      <div *ngIf="!loadingSharedList && sharedPrinters.length === 0" class="empty-state">
+        Nenhuma impressora compartilhada cadastrada ainda. Informe um IP acima para cadastrar e conectar.
+      </div>
+
+      <div *ngIf="!loadingSharedList && sharedPrinters.length > 0" class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nome / Setor</th>
+              <th>Endereço IP</th>
+              <th>Último Compartilhamento</th>
+              <th>Última Conexão</th>
+              <th class="col-actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of sharedPrinters">
+              <td class="font-bold">{{ item.name }}</td>
+              <td class="font-mono">\\{{ item.ip }}</td>
+              <td class="font-mono">{{ item.lastShareName || '—' }}</td>
+              <td>{{ item.lastConnectedAt || 'Nunca conectada' }}</td>
+              <td class="col-actions">
+                <div class="table-actions">
+                  <button
+                    type="button"
+                    class="btn-primary btn-sm"
+                    (click)="conectarImpressoraPorIp(item.ip, item.id)"
+                    [disabled]="loadingConnectKey !== null">
+                    <mat-progress-spinner *ngIf="loadingConnectKey === item.id" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                    <mat-icon *ngIf="loadingConnectKey !== item.id">download</mat-icon>
+                    <span>{{ loadingConnectKey === item.id ? 'Instalando...' : 'Conectar e Instalar' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-outline btn-sm"
+                    (click)="removerImpressoraCadastrada(item)"
+                    [disabled]="loadingConnectKey !== null">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </ng-container>
+
+</div>

@@ -19,7 +19,18 @@ export class TerminalComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('cmdInput') cmdInput?: ElementRef<HTMLInputElement>;
 
   commandInput = '';
-  quickCommands = ['ipconfig /all', 'whoami /priv', 'sfc /scannow', 'gpupdate /force'];
+  quickCommands = [
+    'ipconfig /all',
+    'ipconfig /flushdns',
+    'ping 8.8.8.8 -n 4',
+    'whoami /priv',
+    'systeminfo',
+    'tasklist',
+    'netstat -ano',
+    'sfc /scannow',
+    'DISM /Online /Cleanup-Image /CheckHealth',
+    'gpupdate /force /wait:0'
+  ];
   private sub?: Subscription;
   private querySub?: Subscription;
 
@@ -94,6 +105,7 @@ export class TerminalComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!tab || tab.closed) return;
 
     const cmd = this.commandInput;
+    if (!cmd.trim()) return;
     this.commandInput = '';
     this.terminalService.sendInput(tab, cmd);
     this.scrollToBottom();
@@ -156,11 +168,11 @@ export class TerminalComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   scrollToBottom(): void {
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       const el = this.outputViewport?.nativeElement;
       if (el) {
         el.scrollTop = el.scrollHeight;
       }
-    }, 0);
+    });
   }
 }

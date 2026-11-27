@@ -50,6 +50,13 @@
       </div>
 
       <div class="tab-btn-wrap">
+        <button type="button" class="tab-btn" [class.active]="activeTab === 'downloads'" (click)="setTab('downloads')">
+          <mat-icon>download_for_offline</mat-icon>
+          <span>Downloads Navegadores</span>
+        </button>
+      </div>
+
+      <div class="tab-btn-wrap">
         <button type="button" class="tab-btn" [class.active]="activeTab === 'runbooks'" [disabled]="isSubTabLoading('runbooks')" (click)="setTab('runbooks')">
           <mat-icon>checklist_rtl</mat-icon>
           <span>Runbooks & Atalhos</span>
@@ -358,6 +365,11 @@
         </label>
       </div>
     </div>
+  </div>
+
+  <!-- 6: REDIRECIONAMENTO GLOBAL DE DOWNLOADS DE NAVEGADORES -->
+  <div class="group-panel panel-expand" *ngIf="activeTab === 'downloads'">
+    <app-browser-downloads></app-browser-downloads>
   </div>
 
 </div>

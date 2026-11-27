@@ -53,8 +53,21 @@ if (!ensureElevatedOrRelaunch()) {
 } else {
   const { startServer, bridge } = require('../index');
   const { sessionStore } = require('../services/session.service');
+  const { knownFoldersService } = require('../services/known-folders.service');
 
   let mainWindow;
+
+  knownFoldersService.setNativeFolderPicker(async (initialPath) => {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Selecionar Diretório Base de Destino',
+      defaultPath: initialPath || undefined,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    return {
+      cancelled: Boolean(res.canceled || !res.filePaths || res.filePaths.length === 0),
+      path: res.canceled || !res.filePaths?.length ? null : res.filePaths[0]
+    };
+  });
 
   async function createWindow() {
     const server = await startServer(process.env.PORT ? Number(process.env.PORT) : 0);
