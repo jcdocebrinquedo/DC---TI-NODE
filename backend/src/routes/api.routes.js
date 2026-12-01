@@ -11,6 +11,8 @@ const { terminalService } = require('../services/terminal.service');
 const { normalizeDiskSmartHealth } = require('../services/diagnostic.service');
 const { networkDoctorService } = require('../services/network-doctor.service');
 const { softwareOptimizerService } = require('../services/software-optimizer.service');
+const { revoUninstallerService } = require('../services/revo-uninstaller.service');
+const { provisioningService } = require('../services/provisioning.service');
 const { helpdeskToolkitService } = require('../services/helpdesk-toolkit.service');
 const { driverManagerService } = require('../services/driver-manager.service');
 const { printerManagerService } = require('../services/printer-manager.service');
@@ -773,11 +775,59 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
 
   router.get('/software/installed', async (req, res, next) => {
     try {
-      const list = await softwareOptimizerService.listInstalledSoftware();
+      const list = await revoUninstallerService.listInstalledSoftware();
       res.json({ ok: true, data: list });
     } catch (e) {
       next(e);
     }
+  });
+
+  router.post('/software/revo/start', (req, res) => {
+    const payload = req.body || {};
+    const appName = payload.name || 'Programa';
+    const job = jobManagerService.createJob(`Desinstalador Avançado: ${appName}`);
+    revoUninstallerService.runUninstallAndScan(payload, (p) => jobManagerService.updateJob(job.id, p))
+      .then((result) => {
+        jobManagerService.completeJob(job.id, result, `Varredura concluída para '${appName}'.`);
+      })
+      .catch((err) => jobManagerService.failJob(job.id, err.message));
+    res.json({ ok: true, data: { job_id: job.id } });
+  });
+
+  router.post('/software/revo/cleanup', (req, res) => {
+    const payload = req.body || {};
+    const appName = payload.name || 'Programa';
+    const job = jobManagerService.createJob(`Limpeza de Rastros (Fase 5): ${appName}`);
+    revoUninstallerService.executeLeftoverCleanup(payload, (p) => jobManagerService.updateJob(job.id, p))
+      .then((result) => {
+        sessionStore.addAction(`Desinstalação avançada (Revo) concluída: '${appName}' — ${result.message}`);
+        jobManagerService.completeJob(job.id, result, result.message);
+      })
+      .catch((err) => jobManagerService.failJob(job.id, err.message));
+    res.json({ ok: true, data: { job_id: job.id } });
+  });
+
+  // Provisionamento & Implantação de Perfis Corporativos
+  router.get('/provisioning/profiles', async (req, res, next) => {
+    try {
+      const profiles = provisioningService.loadProfiles();
+      const network = await provisioningService.checkNetworkShare();
+      res.json({ ok: true, data: { profiles, network } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/provisioning/run', (req, res) => {
+    const payload = req.body || {};
+    const job = jobManagerService.createJob('Provisionamento de Softwares (DC-TI)');
+    provisioningService.runProvisioning(payload, (p) => jobManagerService.updateJob(job.id, p))
+      .then((result) => {
+        sessionStore.addAction(`Provisionamento finalizado: ${result.succeeded}/${result.total} software(s) instalado(s).`);
+        jobManagerService.completeJob(job.id, result, result.message);
+      })
+      .catch((err) => jobManagerService.failJob(job.id, err.message));
+    res.json({ ok: true, data: { job_id: job.id } });
   });
 
   router.post('/software/uninstall', async (req, res, next) => {

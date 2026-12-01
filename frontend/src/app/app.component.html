@@ -53,7 +53,7 @@
             <span class="nav-desc">Score e diagnósticos</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('dashboard')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('dashboard')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('dashboard')" class="nav-progress" [mode]="getTabBarMode('dashboard')" [value]="getTabBarValue('dashboard')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -64,6 +64,7 @@
             <span class="nav-desc">Reparo Autônomo</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('ai-assistant')" class="nav-progress" [mode]="getTabBarMode('ai-assistant')" [value]="getTabBarValue('ai-assistant')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -74,6 +75,7 @@
             <span class="nav-desc">CMD e PowerShell</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('terminal')" class="nav-progress" [mode]="getTabBarMode('terminal')" [value]="getTabBarValue('terminal')"></mat-progress-bar>
       </div>
 
       <div class="nav-section-title nav-section-spaced">Diagnóstico & Reparo</div>
@@ -88,7 +90,7 @@
             <span class="nav-desc">Telemetria SMART WMI</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('storage')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('storage')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('storage')" class="nav-progress" [mode]="getTabBarMode('storage')" [value]="getTabBarValue('storage')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -99,6 +101,7 @@
             <span class="nav-desc">Remoção de temporários</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('cleanup')" class="nav-progress" [mode]="getTabBarMode('cleanup')" [value]="getTabBarValue('cleanup')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -111,7 +114,7 @@
             <span class="nav-desc">SFC, DISM, Spooler</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('repair')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('repair')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('repair')" class="nav-progress" [mode]="getTabBarMode('repair')" [value]="getTabBarValue('repair')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -122,6 +125,7 @@
             <span class="nav-desc">Winget, Boot, Backup, Krypto</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('inventory')" class="nav-progress" [mode]="getTabBarMode('inventory')" [value]="getTabBarValue('inventory')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -134,7 +138,7 @@
             <span class="nav-desc">Rede, Impressoras, BSOD, Stress</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('toolkit')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('toolkit')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('toolkit')" class="nav-progress" [mode]="getTabBarMode('toolkit')" [value]="getTabBarValue('toolkit')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -145,6 +149,7 @@
             <span class="nav-desc">Filas e Drivers Rede</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('printers')" class="nav-progress" [mode]="getTabBarMode('printers')" [value]="getTabBarValue('printers')"></mat-progress-bar>
       </div>
 
       <div class="nav-section-title nav-section-spaced">Gestão & Documentação</div>
@@ -159,7 +164,7 @@
             <span class="nav-desc">Registro e DNS</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('hostname')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('hostname')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('hostname')" class="nav-progress" [mode]="getTabBarMode('hostname')" [value]="getTabBarValue('hostname')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -172,7 +177,7 @@
             <span class="nav-desc">Gerenciamento NetAPI</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('users')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('users')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('users')" class="nav-progress" [mode]="getTabBarMode('users')" [value]="getTabBarValue('users')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -183,6 +188,7 @@
             <span class="nav-desc">Known Folders (Win32)</span>
           </div>
         </a>
+        <mat-progress-bar *ngIf="isTabBarVisible('known-folders')" class="nav-progress" [mode]="getTabBarMode('known-folders')" [value]="getTabBarValue('known-folders')"></mat-progress-bar>
       </div>
 
       <div class="nav-entry">
@@ -195,7 +201,7 @@
             <span class="nav-desc">PDF & Histórico</span>
           </div>
         </a>
-        <mat-progress-bar *ngIf="preloader.isLoading('service-order')" class="nav-progress" mode="determinate" [value]="preloader.getProgress('service-order')"></mat-progress-bar>
+        <mat-progress-bar *ngIf="isTabBarVisible('service-order')" class="nav-progress" [mode]="getTabBarMode('service-order')" [value]="getTabBarValue('service-order')"></mat-progress-bar>
       </div>
     </nav>
 

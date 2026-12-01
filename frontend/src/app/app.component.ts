@@ -1,9 +1,10 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { TabPreloaderService } from './core/services/tab-preloader.service';
+import { BackgroundTasksService } from './core/services/background-tasks.service';
 import { HostnameInfo, HostnameService } from './features/hostname/hostname.service';
 import { ToastService } from './shared/services/toast.service';
 import { ToastContainerComponent } from './shared/components/toast-container/toast-container.component';
@@ -34,10 +35,37 @@ export class AppComponent implements OnInit {
 
   constructor(
     public preloader: TabPreloaderService,
+    public tasks: BackgroundTasksService,
     private hostnameService: HostnameService,
     private toast: ToastService,
     private cdr: ChangeDetectorRef
   ) {}
+
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.tasks.hasActiveTasks()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
+
+  isTabBarVisible(key: string): boolean {
+    return this.tasks.isTabRunning(key) || this.preloader.isLoading(key);
+  }
+
+  getTabBarMode(key: string): 'determinate' | 'indeterminate' {
+    if (this.tasks.isTabRunning(key)) {
+      return this.tasks.getTabProgress(key) !== null ? 'determinate' : 'indeterminate';
+    }
+    return 'determinate';
+  }
+
+  getTabBarValue(key: string): number {
+    if (this.tasks.isTabRunning(key)) {
+      return this.tasks.getTabProgress(key) ?? 0;
+    }
+    return this.preloader.getProgress(key);
+  }
 
   copiarHostname(): void {
     if (!this.pcHostname || !navigator.clipboard) return;
@@ -57,6 +85,9 @@ export class AppComponent implements OnInit {
     this.syncHostnameFromPreloader();
     this.preloader.stateChanged$.subscribe(() => {
       this.syncHostnameFromPreloader();
+      this.cdr.detectChanges();
+    });
+    this.tasks.tasksChanged$.subscribe(() => {
       this.cdr.detectChanges();
     });
   }

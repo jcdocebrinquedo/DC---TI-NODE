@@ -100,6 +100,43 @@ if (!ensureElevatedOrRelaunch()) {
     const url = process.env.ELECTRON_START_URL || `http://127.0.0.1:${actualPort}`;
     mainWindow.loadURL(url);
 
+    let forceClose = false;
+    mainWindow.on('close', async (e) => {
+      if (forceClose) return;
+      e.preventDefault();
+
+      try {
+        const activeTasks = await mainWindow.webContents.executeJavaScript('window.__dcTiActiveTasks || []');
+        if (Array.isArray(activeTasks) && activeTasks.length > 0) {
+          const listText = activeTasks
+            .map((t) => {
+              const pct = typeof t.progress === 'number' ? ` (${Math.round(t.progress)}%)` : '';
+              return `• ${t.label || 'Operação em andamento'}${pct}`;
+            })
+            .join('\n');
+
+          const { response } = await dialog.showMessageBox(mainWindow, {
+            type: 'warning',
+            buttons: ['Continuar executando', 'Fechar mesmo assim'],
+            defaultId: 0,
+            cancelId: 0,
+            title: 'Processo em execução',
+            message: 'Deseja realmente fechar o sistema?',
+            detail: `Os seguintes processos estão sendo executados no momento:\n\n${listText}\n\nSe fechar agora, essas operações serão interrompidas.`
+          });
+
+          if (response !== 1) {
+            return;
+          }
+        }
+      } catch {
+        // Se o renderer não responder, permite o fechamento normal
+      }
+
+      forceClose = true;
+      mainWindow.close();
+    });
+
     mainWindow.on('closed', () => {
       mainWindow = null;
     });

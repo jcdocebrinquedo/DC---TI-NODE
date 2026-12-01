@@ -15,6 +15,7 @@ import {
   RemoteAccessIds
 } from '../../core/services/system-features.service';
 import { TabPreloaderService } from '../../core/services/tab-preloader.service';
+import { BackgroundTasksService } from '../../core/services/background-tasks.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { BrowserDownloadsComponent } from '../browser-downloads/browser-downloads.component';
 
@@ -76,6 +77,7 @@ export class ToolkitComponent implements OnInit {
   constructor(
     private featuresService: SystemFeaturesService,
     public preloader: TabPreloaderService,
+    private tasks: BackgroundTasksService,
     private dialog: MatDialog,
     private cdr: ChangeDetectorRef
   ) {}
@@ -258,10 +260,12 @@ export class ToolkitComponent implements OnInit {
     this.loadingStress = true;
     this.stressResult = null;
     this.stressProgress = 0;
+    this.tasks.startTask('toolkit:stress', 'toolkit', 'Stress Test de CPU', 0);
     if (this.stressTimer) clearInterval(this.stressTimer);
     this.stressTimer = setInterval(() => {
       if (this.stressProgress < 95) {
         this.stressProgress = Math.min(95, this.stressProgress + 5);
+        this.tasks.updateTask('toolkit:stress', this.stressProgress);
         this.cdr.detectChanges();
       }
     }, 500);
@@ -271,6 +275,7 @@ export class ToolkitComponent implements OnInit {
         if (this.stressTimer) { clearInterval(this.stressTimer); this.stressTimer = null; }
         this.stressProgress = 100;
         this.loadingStress = false;
+        this.tasks.endTask('toolkit:stress');
         this.cdr.detectChanges();
       }))
       .subscribe({
@@ -283,6 +288,7 @@ export class ToolkitComponent implements OnInit {
       next: () => {
         if (this.stressTimer) { clearInterval(this.stressTimer); this.stressTimer = null; }
         this.loadingStress = false;
+        this.tasks.endTask('toolkit:stress');
         this.cdr.detectChanges();
       }
     });

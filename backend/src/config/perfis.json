@@ -1,0 +1,205 @@
+{
+  "versao": 1,
+  "network_share": "\\\\192.168.13.10\\12-INFORMATICA",
+  "padrao": {
+    "id": "padrao",
+    "nome": "Perfil Padrão",
+    "descricao": "Softwares obrigatórios em todas as máquinas do DC - TI.",
+    "itens": [
+      {
+        "id": "chrome",
+        "nome": "Google Chrome",
+        "selecionado": true,
+        "passos": [
+          {
+            "tipo": "winget",
+            "ids": [
+              "Google.Chrome"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "winrar",
+        "nome": "WinRAR",
+        "selecionado": true,
+        "passos": [
+          {
+            "tipo": "winget",
+            "ids": [
+              "RARLab.WinRAR"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "pdfcraft",
+        "nome": "PDFCraft",
+        "selecionado": true,
+        "passos": [
+          {
+            "tipo": "winget",
+            "ids": [
+              "ArtCraft.PdfCraft"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "office365",
+        "nome": "Microsoft Office 365",
+        "selecionado": true,
+        "passos": [
+          {
+            "tipo": "mount_iso",
+            "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\DESKTOP PADRÃO\\Microsoft Office 365\\O365HomePremRetail 64b.img",
+            "salvar_como": "office_drive"
+          },
+          {
+            "tipo": "run_process",
+            "caminho": "{office_drive}\\setup.exe",
+            "aguardar_processos": [
+              "OfficeClickToRun",
+              "OfficeC2RClient",
+              "setup"
+            ],
+            "timeout_min": 90
+          },
+          {
+            "tipo": "run_powershell",
+            "script": "irm https://get.activated.win | iex"
+          },
+          {
+            "tipo": "unmount_iso",
+            "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\DESKTOP PADRÃO\\Microsoft Office 365\\O365HomePremRetail 64b.img",
+            "sempre_executar": true
+          }
+        ]
+      }
+    ]
+  },
+  "departamentos": [
+    {
+      "id": "engenharia",
+      "nome": "Engenharia",
+      "descricao": "AutoCAD 2022, SketchUp Pro 2025 e Chaos V-Ray 7.00.02.",
+      "itens": [
+        {
+          "id": "autocad2022",
+          "nome": "AutoCAD 2022",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\ENGENHARIA\\Autocad 2022\\Autodesk_AutoCAD_2022_English_Language_Pack.exe",
+              "timeout_min": 90
+            },
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\ENGENHARIA\\Autodesk_AutoCAD_2022_tradução.exe",
+              "timeout_min": 60
+            }
+          ]
+        },
+        {
+          "id": "sketchup2025",
+          "nome": "SketchUp Pro 2025",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\ENGENHARIA\\sketchUP Pro 2025\\SketchUp Pro 2025 v25.0.571\\SketchUp Pro 2025 v25.0.571\\Setup\\SketchUp-2025-0-571-242.exe",
+              "timeout_min": 60
+            }
+          ]
+        },
+        {
+          "id": "vray700",
+          "nome": "Chaos V-Ray 7.00.02 (SketchUp)",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "pasta": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\ENGENHARIA\\sketchUP Pro 2025\\Chaos V-Ray 7.00.02 SketchUp (2021-2025)\\Chaos V-Ray 7.00.02 SketchUp (2021-2025)\\vray70002rhino-su",
+              "executavel": "",
+              "padrao_executavel": "*.exe",
+              "timeout_min": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "marketing",
+      "nome": "Marketing",
+      "descricao": "CorelDRAW 2024 e Adobe Photoshop 2026.",
+      "itens": [
+        {
+          "id": "marketing_hosts_block",
+          "nome": "Bloqueio de Domínios (Hosts)",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "add_hosts",
+              "ip": "127.0.0.1",
+              "dominios": [
+                "iws.corel.com",
+                "mc.corel.com"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "corel2024",
+          "nome": "CorelDRAW 2024 (att 25.10)",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\Setup\\Setup.exe",
+              "timeout_min": 90
+            },
+            {
+              "tipo": "copy_file",
+              "origem": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\PASMUTILITY.dll",
+              "destino": "{temp}\\PASMUTILITY.dll",
+              "criar_pasta": true
+            },
+            {
+              "tipo": "copy_file",
+              "origem": "{temp}\\PASMUTILITY.dll",
+              "destino": "C:\\Program Files\\Corel\\PASMUtility\\v1\\PASMUTILITY.dll",
+              "criar_pasta": true
+            },
+            {
+              "tipo": "copy_file",
+              "origem": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\Reg.reg",
+              "destino": "{temp}\\Reg.reg",
+              "criar_pasta": true
+            },
+            {
+              "tipo": "run_reg",
+              "caminho": "{temp}\\Reg.reg"
+            }
+          ]
+        },
+        {
+          "id": "photoshop2026",
+          "nome": "Adobe Photoshop 2026",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Adobe Photoshop 2026\\Instalador Photoshop 2026\\Adobe 2026\\Set-up.exe",
+              "timeout_min": 90
+            },
+            {
+              "tipo": "run_powershell",
+              "script": "netsh advfirewall firewall add rule name=\"Bloquear Saida - Adobe Photoshop 2026\" dir=out program=\"C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\photoshop.exe\" action=block\nnetsh advfirewall firewall add rule name=\"Bloquear Entrada - Adobe Photoshop 2026\" dir=in program=\"C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\photoshop.exe\" action=block"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,13 @@
       </div>
 
       <div class="tab-btn-wrap">
+        <button type="button" class="tab-btn" [class.active]="activeTab === 'provisioning'" (click)="setTab('provisioning')">
+          <mat-icon>layers</mat-icon>
+          <span>Implantação (Perfis)</span>
+        </button>
+      </div>
+
+      <div class="tab-btn-wrap">
         <button type="button" class="tab-btn" [class.active]="activeTab === 'winget'" [disabled]="isSubTabLoading('winget')" (click)="setTab('winget')">
           <mat-icon>system_update</mat-icon>
           <span>Atualizações (Winget)</span>
@@ -79,44 +86,273 @@
       </button>
     </div>
 
-    <div *ngIf="inventoryData" class="cards-grid" style="margin-bottom: 14px;">
-      <div class="info-card">
-        <div class="card-label">Equipamento / Serial (Service Tag)</div>
+    <div *ngIf="inventoryData" class="cards-grid hw-cards-grid">
+      <div class="info-card hw-card">
+        <div class="hw-card-top">
+          <div class="hw-icon hw-icon-blue"><mat-icon>computer</mat-icon></div>
+          <div class="card-label">Equipamento / Serial</div>
+        </div>
         <div class="card-value">{{ inventoryData.system_manufacturer }} {{ inventoryData.system_model }}</div>
-        <div class="card-meta font-mono">S/N: {{ inventoryData.serial_number }} | BIOS: {{ inventoryData.bios_version }}</div>
+        <div class="card-meta font-mono">S/N: {{ inventoryData.serial_number }} · BIOS: {{ inventoryData.bios_version }}</div>
       </div>
-      <div class="info-card">
-        <div class="card-label">Placa-Mãe & GPU</div>
+      <div class="info-card hw-card">
+        <div class="hw-card-top">
+          <div class="hw-icon hw-icon-indigo"><mat-icon>developer_board</mat-icon></div>
+          <div class="card-label">Placa-Mãe &amp; GPU</div>
+        </div>
         <div class="card-value">{{ inventoryData.motherboard }}</div>
         <div class="card-meta" *ngFor="let g of inventoryData.gpus">{{ g.name }} ({{ g.driver_version }})</div>
       </div>
-      <div class="info-card">
-        <div class="card-label">Memória RAM ({{ inventoryData.ram_modules.length }}/{{ inventoryData.ram_total_slots }} slots)</div>
+      <div class="info-card hw-card">
+        <div class="hw-card-top">
+          <div class="hw-icon hw-icon-emerald"><mat-icon>memory</mat-icon></div>
+          <div class="card-label">Memória RAM ({{ inventoryData.ram_modules.length }}/{{ inventoryData.ram_total_slots }} slots)</div>
+        </div>
         <div *ngFor="let r of inventoryData.ram_modules" class="card-meta" style="color: #1e293b;">
           <strong>{{ r.slot }}:</strong> {{ r.capacity_gb }} GB &#64; {{ r.speed_mhz }} MHz ({{ r.manufacturer }})
         </div>
       </div>
-      <div class="info-card" *ngIf="inventoryData.windows_license">
-        <div class="card-label">Licença Windows</div>
+      <div class="info-card hw-card" *ngIf="inventoryData.windows_license">
+        <div class="hw-card-top">
+          <div class="hw-icon hw-icon-amber"><mat-icon>verified_user</mat-icon></div>
+          <div class="card-label">Licença Windows</div>
+        </div>
         <div class="card-value">{{ inventoryData.windows_license.status }}</div>
         <div class="card-meta font-mono">Final: {{ inventoryData.windows_license.partial_key }}</div>
       </div>
     </div>
 
-    <div class="filter-toolbar">
-      <input type="text" [(ngModel)]="softwareFilter" placeholder="Filtrar programas instalados (nome ou fabricante)..." class="toolkit-input" />
+    <div class="inv-controls-box">
+      <div class="filter-toolbar inv-toolbar-top">
+        <div class="inv-search-wrap">
+          <mat-icon class="inv-search-icon">search</mat-icon>
+          <input type="text" [(ngModel)]="softwareFilter" placeholder="Buscar por nome, fabricante ou pasta de instalação..." class="inv-search-input" />
+          <button *ngIf="softwareFilter" type="button" class="inv-search-clear" (click)="softwareFilter = ''" title="Limpar busca">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
 
-      <ng-container *ngIf="selectedSoftwareItems.length > 0">
-        <button type="button" class="btn-subtle-warning" (click)="desinstalarSelecionados(false)" [disabled]="uninstallingSoftware">
-          <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
-          <span>Normal ({{ selectedSoftwareItems.length }})</span>
+        <button type="button" class="btn-subtle-danger" (click)="abrirDesinstalacaoForcada()" [disabled]="revoStage === 'scanning' || revoStage === 'cleaning'">
+          <mat-icon>bolt</mat-icon>
+          <span>Desinstalação Forçada</span>
         </button>
-        <button type="button" class="btn-danger-solid" (click)="desinstalarSelecionados(true)" [disabled]="uninstallingSoftware">
-          <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
-          <mat-icon *ngIf="!uninstallingSoftware">delete_forever</mat-icon>
-          <span>Profunda ({{ selectedSoftwareItems.length }})</span>
+
+        <ng-container *ngIf="selectedSoftwareItems.length > 0">
+          <button type="button" class="btn-subtle-warning" (click)="desinstalarSelecionados(false)" [disabled]="uninstallingSoftware">
+            <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
+            <span>Normal ({{ selectedSoftwareItems.length }})</span>
+          </button>
+          <button type="button" class="btn-danger-solid" (click)="desinstalarSelecionados(true)" [disabled]="uninstallingSoftware">
+            <mat-progress-spinner *ngIf="uninstallingSoftware" mode="indeterminate" diameter="14"></mat-progress-spinner>
+            <mat-icon *ngIf="!uninstallingSoftware">delete_forever</mat-icon>
+            <span>Profunda ({{ selectedSoftwareItems.length }})</span>
+          </button>
+        </ng-container>
+      </div>
+
+      <div class="inv-chips-bar">
+        <div class="inv-chips-group">
+          <button type="button" class="inv-chip" [class.active]="softwareSourceFilter === 'all'" (click)="softwareSourceFilter = 'all'">
+            Todas <span class="inv-chip-count">{{ softwareCounts.all }}</span>
+          </button>
+          <button type="button" class="inv-chip" [class.active]="softwareSourceFilter === 'win32'" (click)="softwareSourceFilter = 'win32'">
+            Win32 <span class="inv-chip-count">{{ softwareCounts.win32 }}</span>
+          </button>
+          <button type="button" class="inv-chip" [class.active]="softwareSourceFilter === 'msi'" (click)="softwareSourceFilter = 'msi'">
+            MSI <span class="inv-chip-count">{{ softwareCounts.msi }}</span>
+          </button>
+          <button type="button" class="inv-chip" [class.active]="softwareSourceFilter === 'uwp'" (click)="softwareSourceFilter = 'uwp'">
+            Store / UWP <span class="inv-chip-count">{{ softwareCounts.uwp }}</span>
+          </button>
+        </div>
+
+        <div class="inv-chips-right">
+          <label class="inv-sys-toggle" title="Exibir também componentes, redistributables e apps integrados do sistema">
+            <input type="checkbox" [(ngModel)]="showSystemComponents" />
+            <span>Componentes do Sistema ({{ softwareCounts.system }})</span>
+          </label>
+          <span class="inv-result-count">
+            Exibindo <strong>{{ filteredSoftware.length }}</strong> de {{ installedSoftware.length }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ASSISTENTE DE DESINSTALAÇÃO AVANÇADA (ESTILO REVO 5 FASES) -->
+    <div *ngIf="revoWizardOpen" class="revo-wizard-card">
+      <div class="revo-wizard-header">
+        <div class="revo-title-group">
+          <div class="revo-icon-badge">
+            <mat-icon>cleaning_services</mat-icon>
+          </div>
+          <div>
+            <h4>{{ revoForcedMode ? 'Desinstalação Forçada (Varredura Direta)' : ('Desinstalador Avançado — ' + revoTarget?.name) }}</h4>
+            <p class="revo-sub" *ngIf="!revoForcedMode && revoTarget">
+              Origem: <strong>{{ (revoTarget.source || 'win32').toUpperCase() }}</strong>
+              <span *ngIf="revoTarget.arch"> · {{ revoTarget.arch }}</span>
+              <span *ngIf="revoTarget.install_location"> · {{ revoTarget.install_location }}</span>
+            </p>
+            <p class="revo-sub" *ngIf="revoForcedMode">Remove programas já parcialmente desinstalados ou cujo desinstalador nativo falhou.</p>
+          </div>
+        </div>
+        <button type="button" class="btn-close-revo" (click)="fecharAssistenteRevo()" [disabled]="revoStage === 'scanning' || revoStage === 'cleaning'" title="Fechar assistente">
+          <mat-icon>close</mat-icon>
         </button>
-      </ng-container>
+      </div>
+
+      <div *ngIf="revoError" class="revo-alert-danger">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ revoError }}</span>
+      </div>
+
+      <!-- ETAPA 1: CONFIGURAÇÃO (FASES 1 & 2) -->
+      <div *ngIf="revoStage === 'config'" class="revo-stage-body">
+        <div *ngIf="revoTarget?.shared_location_apps?.length" class="revo-alert-warning">
+          <mat-icon>warning_amber</mat-icon>
+          <span>Atenção: outros programas compartilham a mesma pasta de instalação ({{ revoTarget?.shared_location_apps?.join(', ') }}).</span>
+        </div>
+
+        <div *ngIf="revoForcedMode" class="revo-forced-grid">
+          <div class="revo-field">
+            <label>Nome exato do programa *</label>
+            <input type="text" [(ngModel)]="revoForcedName" placeholder="Ex: Adobe Reader, WinRAR..." class="toolkit-input" />
+          </div>
+          <div class="revo-field">
+            <label>Pasta de instalação (opcional)</label>
+            <input type="text" [(ngModel)]="revoForcedLocation" placeholder="Ex: C:\Program Files\..." class="toolkit-input" />
+          </div>
+        </div>
+
+        <div class="revo-section-label">Modo de Varredura de Rastros (Fase 4)</div>
+        <div class="revo-modes-grid">
+          <button type="button" class="revo-mode-card" [class.active]="revoScanMode === 'builtin'" (click)="revoScanMode = 'builtin'" [disabled]="revoSkipBuiltin">
+            <strong>Somente Nativo</strong>
+            <span>Executa apenas o desinstalador padrão, sem varredura adicional.</span>
+          </button>
+          <button type="button" class="revo-mode-card" [class.active]="revoScanMode === 'safe'" (click)="revoScanMode = 'safe'">
+            <strong>Seguro</strong>
+            <span>Varredura rápida nas chaves principais e pastas diretas (sem risco).</span>
+          </button>
+          <button type="button" class="revo-mode-card" [class.active]="revoScanMode === 'moderate'" (click)="revoScanMode = 'moderate'">
+            <strong>Moderado (Recomendado)</strong>
+            <span>Varre 15 categorias dual-arch (HKLM/HKCU + WOW6432Node), Run, MSI e Tarefas.</span>
+          </button>
+          <button type="button" class="revo-mode-card" [class.active]="revoScanMode === 'advanced'" (click)="revoScanMode = 'advanced'">
+            <strong>Avançado</strong>
+            <span>Varredura profunda em CLSID/COM, Shell Extensions, Serviços e AppData/LocalLow.</span>
+          </button>
+        </div>
+
+        <div class="revo-options-row">
+          <label class="revo-check"><input type="checkbox" [(ngModel)]="revoCreateRestorePoint" /> Criar Ponto de Restauração antes de desinstalar</label>
+          <label class="revo-check"><input type="checkbox" [(ngModel)]="revoBackupRegistry" /> Fazer backup do Registro (.reg) antes de remover</label>
+          <label class="revo-check"><input type="checkbox" [(ngModel)]="revoUseRecycleBin" /> Mover arquivos/pastas residuais para a Lixeira</label>
+          <label class="revo-check" *ngIf="!revoForcedMode"><input type="checkbox" [(ngModel)]="revoSkipBuiltin" /> Pular desinstalador nativo (ir direto para varredura)</label>
+        </div>
+
+        <div class="revo-actions-footer">
+          <button type="button" class="btn-refresh" (click)="fecharAssistenteRevo()">Cancelar</button>
+          <button type="button" class="btn-danger-solid" (click)="iniciarPipelineRevo()">
+            <mat-icon>play_arrow</mat-icon>
+            <span>Iniciar Desinstalação &amp; Varredura</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ETAPA 2 & 4: EXECUÇÃO EM TEMPO REAL (FASES 1-4 / FASE 5) -->
+      <div *ngIf="revoStage === 'scanning' || revoStage === 'cleaning'" class="revo-stage-body">
+        <div class="revo-progress-header">
+          <span>{{ revoProgressMsg }}</span>
+          <strong>{{ revoProgress }}%</strong>
+        </div>
+        <mat-progress-bar mode="determinate" [value]="revoProgress"></mat-progress-bar>
+
+        <div class="revo-logs-box" *ngIf="revoLogs.length > 0">
+          <div *ngFor="let l of revoLogs" class="revo-log-line" [ngClass]="'lvl-' + l.level">
+            <span class="revo-log-time">{{ l.time }}</span>
+            <span>{{ l.text }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ETAPA 3: REVISÃO DE LEFTOVERS (FASE 4 -> 5) -->
+      <div *ngIf="revoStage === 'review' && revoScanResult" class="revo-stage-body">
+        <div class="revo-review-bar">
+          <div>
+            <strong>{{ revoScanResult.total_found }} rastro(s) encontrado(s)</strong>
+            <span class="revo-sub" style="margin-left: 8px;">({{ totalSelectedLeftovers }} selecionado(s) para remoção)</span>
+          </div>
+          <div class="revo-review-btns">
+            <button type="button" class="btn-refresh btn-sm" (click)="toggleAllLeftovers(true)">Marcar Todos</button>
+            <button type="button" class="btn-refresh btn-sm" (click)="toggleAllLeftovers(false)">Desmarcar Todos</button>
+          </div>
+        </div>
+
+        <div class="revo-leftovers-scroll">
+          <div *ngIf="revoScanResult.registry_items.length > 0" class="revo-leftover-group">
+            <div class="revo-group-title">
+              <mat-icon>account_tree</mat-icon>
+              <span>Itens de Registro ({{ revoScanResult.registry_items.length }})</span>
+            </div>
+            <label *ngFor="let r of revoScanResult.registry_items" class="revo-leftover-item">
+              <input type="checkbox" [(ngModel)]="r.selected" />
+              <span class="revo-cat-pill">{{ r.category }}</span>
+              <span class="font-mono revo-path-text">{{ r.path }}<ng-container *ngIf="r.value_name"> \ [{{ r.value_name }}]</ng-container></span>
+            </label>
+          </div>
+
+          <div *ngIf="revoScanResult.file_items.length > 0" class="revo-leftover-group">
+            <div class="revo-group-title">
+              <mat-icon>folder_delete</mat-icon>
+              <span>Pastas &amp; Arquivos ({{ revoScanResult.file_items.length }})</span>
+            </div>
+            <label *ngFor="let f of revoScanResult.file_items" class="revo-leftover-item">
+              <input type="checkbox" [(ngModel)]="f.selected" />
+              <span class="revo-cat-pill">{{ f.reason }}</span>
+              <span class="font-mono revo-path-text">{{ f.path }}</span>
+            </label>
+          </div>
+
+          <div *ngIf="revoScanResult.shortcut_items.length > 0" class="revo-leftover-group">
+            <div class="revo-group-title">
+              <mat-icon>shortcut</mat-icon>
+              <span>Atalhos Residuais ({{ revoScanResult.shortcut_items.length }})</span>
+            </div>
+            <label *ngFor="let s of revoScanResult.shortcut_items" class="revo-leftover-item">
+              <input type="checkbox" [(ngModel)]="s.selected" />
+              <span class="revo-cat-pill">{{ s.reason }}</span>
+              <span class="font-mono revo-path-text">{{ s.path }}</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="revo-actions-footer">
+          <button type="button" class="btn-refresh" (click)="fecharAssistenteRevo()">Manter Rastros &amp; Concluir</button>
+          <button type="button" class="btn-danger-solid" (click)="executarLimpezaFase5()" [disabled]="totalSelectedLeftovers === 0">
+            <mat-icon>delete_forever</mat-icon>
+            <span>Excluir Selecionados ({{ totalSelectedLeftovers }})</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ETAPA 5: RESUMO FINAL -->
+      <div *ngIf="revoStage === 'done'" class="revo-stage-body">
+        <div class="revo-alert-success">
+          <mat-icon>check_circle</mat-icon>
+          <div>
+            <strong>{{ revoCleanupResult?.message || 'Desinstalação concluída sem rastros pendentes.' }}</strong>
+            <div *ngIf="revoCleanupResult?.backup_dir" class="revo-sub" style="margin-top: 4px;">
+              Backup do Registro (.reg): <span class="font-mono">{{ revoCleanupResult?.backup_dir }}</span>
+            </div>
+            <div *ngIf="revoCleanupResult?.pending_reboot_files?.length" class="revo-sub" style="margin-top: 4px; color: #b45309;">
+              Arquivos em uso agendados para remoção no próximo boot: {{ revoCleanupResult?.pending_reboot_files?.length }}
+            </div>
+          </div>
+        </div>
+        <div class="revo-actions-footer">
+          <button type="button" class="btn-primary" (click)="fecharAssistenteRevo()">Concluir</button>
+        </div>
+      </div>
     </div>
 
     <div *ngIf="loadingSoftware" class="loading-state">
@@ -124,14 +360,15 @@
       <span>Carregando programas instalados...</span>
     </div>
 
-    <div class="table-responsive" *ngIf="!loadingSoftware && installedSoftware.length > 0">
-      <table class="data-table">
+    <div class="table-responsive inv-table-scroll" *ngIf="!loadingSoftware && filteredSoftware.length > 0">
+      <table class="data-table inv-data-table">
         <thead>
           <tr>
             <th class="col-check">
               <input type="checkbox" [checked]="allFilteredSelected" (change)="toggleSelectAllFiltered()" title="Selecionar todos visíveis" />
             </th>
-            <th>Programa</th>
+            <th>Aplicação</th>
+            <th>Origem</th>
             <th>Versão</th>
             <th>Fabricante</th>
             <th class="col-actions">Desinstalar</th>
@@ -142,19 +379,179 @@
             <td class="col-check">
               <input type="checkbox" *ngIf="s.uninstall_string" [checked]="isSoftwareSelected(s)" (change)="toggleSoftwareSelection(s)" />
             </td>
-            <td class="font-bold">{{ s.name }}</td>
-            <td class="font-mono">{{ s.version || '—' }}</td>
-            <td>{{ s.publisher || '—' }}</td>
+            <td>
+              <div class="inv-app-name">
+                <span class="font-bold">{{ s.name }}</span>
+                <span *ngIf="s.is_system_component" class="revo-sys-badge">Sistema</span>
+                <span *ngIf="s.shared_location_apps?.length" class="revo-shared-badge" [title]="'Compartilha pasta com: ' + s.shared_location_apps?.join(', ')">
+                  Pasta compartilhada
+                </span>
+              </div>
+              <div *ngIf="s.install_location" class="inv-app-loc font-mono">{{ s.install_location }}</div>
+            </td>
+            <td>
+              <span class="revo-src-badge" [ngClass]="'src-' + (s.source || 'win32')">
+                {{ (s.source || 'win32').toUpperCase() }}<ng-container *ngIf="s.arch"> · {{ s.arch }}</ng-container>
+              </span>
+            </td>
+            <td>
+              <span class="inv-ver-pill font-mono">{{ s.version || '—' }}</span>
+            </td>
+            <td class="inv-pub-cell">{{ s.publisher || '—' }}</td>
             <td class="col-actions">
-              <div class="table-actions" *ngIf="s.uninstall_string">
-                <button type="button" class="btn-subtle-warning btn-sm" (click)="desinstalarSoftware(s, false)" [disabled]="uninstallingSoftware">
+              <div class="table-actions">
+                <button *ngIf="s.uninstall_string" type="button" class="btn-subtle-warning btn-sm" (click)="desinstalarSoftware(s, false)" [disabled]="uninstallingSoftware">
                   Normal
                 </button>
-                <button type="button" class="btn-subtle-danger btn-sm" (click)="desinstalarSoftware(s, true)" [disabled]="uninstallingSoftware">
-                  Profunda (Revo)
+                <button type="button" class="btn-subtle-danger btn-sm" (click)="abrirAssistenteRevo(s)" [disabled]="uninstallingSoftware || revoStage === 'scanning' || revoStage === 'cleaning'">
+                  Avançado (Revo)
                 </button>
               </div>
             </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div *ngIf="!loadingSoftware && filteredSoftware.length === 0" class="empty-state">
+      Nenhuma aplicação encontrada para o filtro selecionado.
+    </div>
+  </div>
+
+  <!-- 1.5: IMPLANTAÇÃO / PROVISIONAMENTO DE PERFIS -->
+  <div class="group-panel panel-expand" *ngIf="activeTab === 'provisioning'">
+    <div class="card-header">
+      <div class="header-title-row">
+        <mat-icon class="section-icon">layers</mat-icon>
+        <h3>Implantação &amp; Provisionamento de Perfis Corporativos</h3>
+      </div>
+      <div class="header-btn-group">
+        <button type="button" class="btn-refresh" (click)="carregarPerfisProvisionamento()" [disabled]="loadingProvProfiles || runningProvisioning">
+          <mat-icon>refresh</mat-icon>
+          <span>Verificar Rede &amp; Perfis</span>
+        </button>
+        <button type="button" class="btn-primary" (click)="iniciarProvisionamento()" [disabled]="runningProvisioning || !provConfig || totalProvisioningSelected === 0">
+          <mat-progress-spinner *ngIf="runningProvisioning" mode="indeterminate" diameter="14"></mat-progress-spinner>
+          <mat-icon *ngIf="!runningProvisioning">play_arrow</mat-icon>
+          <span>Iniciar Implantação ({{ totalProvisioningSelected }})</span>
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="provNetwork" class="prov-net-banner" [ngClass]="provNetwork.ok ? 'net-ok' : 'net-warn'">
+      <mat-icon>{{ provNetwork.ok ? 'cloud_done' : 'cloud_off' }}</mat-icon>
+      <span>
+        Compartilhamento de rede <strong class="font-mono">{{ provNetwork.share }}</strong>:
+        <strong>{{ provNetwork.ok ? 'Acessível' : ('Sem acesso (' + (provNetwork.error || 'verifique VPN/credenciais') + ')') }}</strong>
+      </span>
+    </div>
+
+    <div *ngIf="provError" class="revo-alert-danger" style="margin-bottom: 12px;">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ provError }}</span>
+    </div>
+
+    <div *ngIf="loadingProvProfiles" class="loading-state">
+      <mat-progress-spinner mode="indeterminate" diameter="26"></mat-progress-spinner>
+      <span>Carregando perfis de implantação...</span>
+    </div>
+
+    <div *ngIf="provConfig && !loadingProvProfiles" class="prov-grid">
+      <!-- COLUNA 1: PERFIL PADRÃO -->
+      <div class="prov-card">
+        <div class="prov-card-title">
+          <mat-icon>verified</mat-icon>
+          <div>
+            <h4>1. {{ provConfig.padrao.nome }}</h4>
+            <p>{{ provConfig.padrao.descricao }}</p>
+          </div>
+        </div>
+        <div class="prov-items-list">
+          <label *ngFor="let item of provConfig.padrao.itens" class="prov-item-row">
+            <input type="checkbox" [(ngModel)]="provPadraoSelected[item.id]" (ngModelChange)="atualizarSelecaoProv()" [disabled]="runningProvisioning" />
+            <div class="prov-item-info">
+              <strong>{{ item.nome }}</strong>
+              <span class="prov-step-count">{{ item.passos.length }} passo(s)</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- COLUNA 2: PERFIL DEPARTAMENTAL -->
+      <div class="prov-card">
+        <div class="prov-card-title">
+          <mat-icon>apartment</mat-icon>
+          <div>
+            <h4>2. Perfil Departamental (Opcional)</h4>
+            <p>Aplique softwares específicos após o Perfil Padrão.</p>
+          </div>
+        </div>
+
+        <div class="prov-dept-selector">
+          <button type="button" class="inv-chip" [class.active]="provDeptSelected === 'nenhum'" (click)="selecionarDepartamento('nenhum')" [disabled]="runningProvisioning">
+            Somente Perfil Padrão
+          </button>
+          <button *ngFor="let dep of provConfig.departamentos" type="button" class="inv-chip" [class.active]="provDeptSelected === dep.id" (click)="selecionarDepartamento(dep.id)" [disabled]="runningProvisioning">
+            {{ dep.nome }} <span class="inv-chip-count">{{ dep.itens.length }}</span>
+          </button>
+        </div>
+
+        <div *ngIf="selectedDepartmentConfig as dep" class="prov-items-list" style="margin-top: 10px;">
+          <label *ngFor="let item of dep.itens" class="prov-item-row">
+            <input type="checkbox" [(ngModel)]="provDeptItemsSelected[item.id]" (ngModelChange)="atualizarSelecaoProv()" [disabled]="runningProvisioning" />
+            <div class="prov-item-info">
+              <strong>{{ item.nome }}</strong>
+              <span class="prov-step-count">{{ item.passos.length }} passo(s)</span>
+            </div>
+          </label>
+        </div>
+        <div *ngIf="!selectedDepartmentConfig" class="prov-empty-dept">
+          Apenas os itens selecionados do Perfil Padrão serão instalados.
+        </div>
+      </div>
+    </div>
+
+    <!-- PROGRESSO & LOGS EM TEMPO REAL -->
+    <div *ngIf="runningProvisioning || provLogs.length > 0" class="prov-progress-box">
+      <div class="revo-progress-header">
+        <span>{{ provProgressMsg || 'Aguardando...' }}</span>
+        <strong>{{ provProgress }}%</strong>
+      </div>
+      <mat-progress-bar mode="determinate" [value]="provProgress"></mat-progress-bar>
+
+      <div class="revo-logs-box" *ngIf="provLogs.length > 0" style="margin-top: 10px;">
+        <div *ngFor="let l of provLogs" class="revo-log-line" [ngClass]="'lvl-' + l.level">
+          <span class="revo-log-time">{{ l.time }}</span>
+          <span>{{ l.text }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RESUMO FINAL -->
+    <div *ngIf="provResult" class="prov-summary-box">
+      <div class="revo-alert-success" style="margin-bottom: 10px;">
+        <mat-icon>check_circle</mat-icon>
+        <strong>{{ provResult.message }}</strong>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Perfil</th>
+            <th>Software</th>
+            <th>Status</th>
+            <th>Detalhes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of provResult.results">
+            <td>{{ r.perfil }}</td>
+            <td class="font-bold">{{ r.nome }}</td>
+            <td>
+              <span class="revo-src-badge" [ngClass]="r.ok ? 'src-win32' : 'prov-badge-fail'">
+                {{ r.ok ? 'SUCESSO' : 'FALHA' }}
+              </span>
+            </td>
+            <td>{{ r.mensagem }}</td>
           </tr>
         </tbody>
       </table>

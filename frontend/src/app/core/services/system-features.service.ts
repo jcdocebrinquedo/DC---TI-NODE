@@ -119,6 +119,51 @@ export interface SystemInventory {
   gpus: Array<{ name: string; driver_version: string; vram_mb: number }>;
 }
 
+export type RevoScanMode = 'builtin' | 'safe' | 'moderate' | 'advanced';
+
+export interface RevoRegistryLeftover {
+  id: string;
+  selected: boolean;
+  kind: 'key' | 'value';
+  category: string;
+  path: string;
+  value_name: string;
+  matched_by: string;
+}
+
+export interface RevoFileLeftover {
+  id: string;
+  selected: boolean;
+  kind: 'folder' | 'file';
+  path: string;
+  reason: string;
+}
+
+export interface RevoScanResult {
+  name: string;
+  scan_mode: RevoScanMode;
+  restore_point_created: boolean;
+  uninstall_ran: boolean;
+  uninstall_warning: string | null;
+  child_processes: string[];
+  registry_items: RevoRegistryLeftover[];
+  file_items: RevoFileLeftover[];
+  shortcut_items: RevoFileLeftover[];
+  total_found: number;
+}
+
+export interface RevoCleanupResult {
+  ok: boolean;
+  name: string;
+  deleted_reg_keys: number;
+  deleted_reg_values: number;
+  deleted_folders: number;
+  deleted_files: number;
+  pending_reboot_files: string[];
+  backup_dir: string | null;
+  message: string;
+}
+
 export interface InstalledSoftwareItem {
   name: string;
   version: string;
@@ -128,6 +173,46 @@ export interface InstalledSoftwareItem {
   reg_key_path?: string;
   uninstall_string: string;
   quiet_uninstall?: string;
+  source?: 'win32' | 'msi' | 'uwp';
+  arch?: string;
+  package_full_name?: string;
+  shared_location_apps?: string[];
+  is_system_component?: boolean;
+}
+
+export interface ProvisioningItem {
+  id: string;
+  nome: string;
+  selecionado: boolean;
+  passos: Array<Record<string, any>>;
+}
+
+export interface ProvisioningDepartment {
+  id: string;
+  nome: string;
+  descricao: string;
+  itens: ProvisioningItem[];
+}
+
+export interface ProvisioningProfilesConfig {
+  versao: number;
+  network_share: string;
+  padrao: ProvisioningDepartment;
+  departamentos: ProvisioningDepartment[];
+}
+
+export interface ProvisioningRunResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: Array<{
+    id: string;
+    nome: string;
+    perfil: string;
+    ok: boolean;
+    mensagem: string;
+  }>;
+  message: string;
 }
 
 export interface RemoteAccessIds {
@@ -279,6 +364,52 @@ export class SystemFeaturesService {
 
   uninstallMultipleSoftware(items: InstalledSoftwareItem[], deep: boolean = false): Observable<{ ok: boolean; data: any }> {
     return this.http.post<{ ok: boolean; data: any }>('/api/software/uninstall-batch', { items, deep });
+  }
+
+  startRevoUninstall(payload: {
+    name: string;
+    publisher?: string;
+    install_location?: string;
+    reg_key_path?: string;
+    uninstall_string?: string;
+    quiet_uninstall?: string;
+    source?: string;
+    package_full_name?: string;
+    shared_location_apps?: string[];
+    scan_mode: RevoScanMode;
+    create_restore_point: boolean;
+    skip_builtin: boolean;
+  }): Observable<{ ok: boolean; data: { job_id: string } }> {
+    return this.http.post<{ ok: boolean; data: { job_id: string } }>('/api/software/revo/start', payload);
+  }
+
+  executeRevoCleanup(payload: {
+    name: string;
+    registry_items: RevoRegistryLeftover[];
+    file_items: RevoFileLeftover[];
+    shortcut_items: RevoFileLeftover[];
+    backup_registry: boolean;
+    use_recycle_bin: boolean;
+  }): Observable<{ ok: boolean; data: { job_id: string } }> {
+    return this.http.post<{ ok: boolean; data: { job_id: string } }>('/api/software/revo/cleanup', payload);
+  }
+
+  getProvisioningProfiles(): Observable<{
+    ok: boolean;
+    data: { profiles: ProvisioningProfilesConfig; network: { ok: boolean; share: string; error?: string } };
+  }> {
+    return this.http.get<{
+      ok: boolean;
+      data: { profiles: ProvisioningProfilesConfig; network: { ok: boolean; share: string; error?: string } };
+    }>('/api/provisioning/profiles');
+  }
+
+  startProvisioning(payload: {
+    padrao_ids: string[];
+    departamento: string;
+    departamento_ids?: string[];
+  }): Observable<{ ok: boolean; data: { job_id: string } }> {
+    return this.http.post<{ ok: boolean; data: { job_id: string } }>('/api/provisioning/run', payload);
   }
 
   getRemoteIds(): Observable<{ ok: boolean; data: RemoteAccessIds }> {

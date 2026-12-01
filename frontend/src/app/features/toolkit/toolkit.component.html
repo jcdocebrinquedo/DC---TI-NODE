@@ -368,7 +368,7 @@
   </div>
 
   <!-- 6: REDIRECIONAMENTO GLOBAL DE DOWNLOADS DE NAVEGADORES -->
-  <div class="group-panel panel-expand" *ngIf="activeTab === 'downloads'">
+  <div class="group-panel panel-expand" [style.display]="activeTab === 'downloads' ? null : 'none'">
     <app-browser-downloads></app-browser-downloads>
   </div>
 

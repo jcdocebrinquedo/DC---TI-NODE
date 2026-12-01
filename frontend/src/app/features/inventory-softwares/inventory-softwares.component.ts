@@ -12,14 +12,20 @@ import {
   BackupEstimate,
   WingetPackage,
   SystemInventory,
-  InstalledSoftwareItem
+  InstalledSoftwareItem,
+  RevoScanMode,
+  RevoScanResult,
+  RevoCleanupResult,
+  ProvisioningProfilesConfig,
+  ProvisioningDepartment,
+  ProvisioningRunResult
 } from '../../core/services/system-features.service';
-import { JobPollingService } from '../../core/services/job-polling.service';
+import { JobPollingService, JobLogEntry } from '../../core/services/job-polling.service';
 import { TabPreloaderService } from '../../core/services/tab-preloader.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../shared/services/toast.service';
 
-type InventoryTab = 'inventory' | 'winget' | 'startup' | 'backup' | 'krypto';
+type InventoryTab = 'inventory' | 'provisioning' | 'winget' | 'startup' | 'backup' | 'krypto';
 
 @Component({
   selector: 'app-inventory-softwares',
@@ -35,8 +41,29 @@ export class InventorySoftwaresComponent implements OnInit {
   inventoryData: SystemInventory | null = null;
   installedSoftware: InstalledSoftwareItem[] = [];
   softwareFilter = '';
+  softwareSourceFilter: 'all' | 'win32' | 'msi' | 'uwp' = 'all';
+  showSystemComponents = true;
   selectedSoftwareKeys = new Set<string>();
   uninstallingSoftware = false;
+
+  // Assistente Revo Uninstaller (5 Fases)
+  revoWizardOpen = false;
+  revoStage: 'config' | 'scanning' | 'review' | 'cleaning' | 'done' = 'config';
+  revoForcedMode = false;
+  revoTarget: InstalledSoftwareItem | null = null;
+  revoForcedName = '';
+  revoForcedLocation = '';
+  revoScanMode: RevoScanMode = 'moderate';
+  revoCreateRestorePoint = true;
+  revoBackupRegistry = true;
+  revoUseRecycleBin = true;
+  revoSkipBuiltin = false;
+  revoProgress = 0;
+  revoProgressMsg = '';
+  revoLogs: JobLogEntry[] = [];
+  revoError = '';
+  revoScanResult: RevoScanResult | null = null;
+  revoCleanupResult: RevoCleanupResult | null = null;
 
   // Winget
   wingetPackages: WingetPackage[] = [];
@@ -71,6 +98,20 @@ export class InventorySoftwaresComponent implements OnInit {
   kryptoError = '';
   readonly kryptoExePath = '\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\T.I\\ATS-Sistemas\\instalador_completo\\Instalador_ATS_Completo.exe';
 
+  // Implantação / Provisionamento de Perfis
+  provConfig: ProvisioningProfilesConfig | null = null;
+  provNetwork: { ok: boolean; share: string; error?: string } | null = null;
+  provPadraoSelected: Record<string, boolean> = {};
+  provDeptSelected = 'nenhum';
+  provDeptItemsSelected: Record<string, boolean> = {};
+  loadingProvProfiles = false;
+  runningProvisioning = false;
+  provProgress = 0;
+  provProgressMsg = '';
+  provLogs: JobLogEntry[] = [];
+  provResult: ProvisioningRunResult | null = null;
+  provError = '';
+
   // Loadings
   loadingInventory = false;
   loadingSoftware = false;
@@ -97,7 +138,7 @@ export class InventorySoftwaresComponent implements OnInit {
   }
 
   isSubTabLoading(tab: InventoryTab): boolean {
-    if (tab === 'krypto') return false;
+    if (tab === 'krypto' || tab === 'provisioning') return false;
     return this.preloader.isLoading(`tk:${tab}`);
   }
 
@@ -109,6 +150,7 @@ export class InventorySoftwaresComponent implements OnInit {
     if (tab !== this.activeTab && this.isSubTabLoading(tab)) return;
     this.activeTab = tab;
     this.hydrateOrLoadTab(tab);
+    this.cdr.detectChanges();
   }
 
   private hydrateOrLoadTab(tab: InventoryTab): void {
@@ -121,6 +163,9 @@ export class InventorySoftwaresComponent implements OnInit {
         this.carregarInventario();
         this.carregarSoftwaresInstalados();
       }
+    }
+    if (tab === 'provisioning' && !this.provConfig) {
+      this.carregarPerfisProvisionamento();
     }
     if (tab === 'winget' && this.wingetPackages.length === 0 && !this.wingetRawOutput) {
       const c = this.preloader.getCachedData<{ packages: WingetPackage[]; output: string }>('tk:winget');
@@ -197,13 +242,217 @@ export class InventorySoftwaresComponent implements OnInit {
     return this.installedSoftware.filter(s => this.selectedSoftwareKeys.has(this.softwareKey(s)));
   }
 
+  get softwareCounts(): { all: number; win32: number; msi: number; uwp: number; system: number } {
+    let win32 = 0;
+    let msi = 0;
+    let uwp = 0;
+    let system = 0;
+    for (const s of this.installedSoftware) {
+      if (s.is_system_component) system++;
+      const src = s.source || 'win32';
+      if (src === 'msi') msi++;
+      else if (src === 'uwp') uwp++;
+      else win32++;
+    }
+    return { all: this.installedSoftware.length, win32, msi, uwp, system };
+  }
+
   get filteredSoftware(): InstalledSoftwareItem[] {
     const q = this.softwareFilter.trim().toLowerCase();
-    if (!q) return this.installedSoftware;
-    return this.installedSoftware.filter(s =>
-      (s.name || '').toLowerCase().includes(q) ||
-      (s.publisher || '').toLowerCase().includes(q)
-    );
+    return this.installedSoftware.filter(s => {
+      if (!this.showSystemComponents && s.is_system_component) {
+        return false;
+      }
+      if (this.softwareSourceFilter !== 'all' && (s.source || 'win32') !== this.softwareSourceFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (s.name || '').toLowerCase().includes(q) ||
+        (s.publisher || '').toLowerCase().includes(q) ||
+        (s.install_location || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  abrirAssistenteRevo(app: InstalledSoftwareItem): void {
+    this.revoWizardOpen = true;
+    this.revoForcedMode = false;
+    this.revoTarget = app;
+    this.revoStage = 'config';
+    this.revoScanMode = 'moderate';
+    this.revoSkipBuiltin = !app.uninstall_string;
+    this.revoProgress = 0;
+    this.revoProgressMsg = '';
+    this.revoLogs = [];
+    this.revoError = '';
+    this.revoScanResult = null;
+    this.revoCleanupResult = null;
+    this.cdr.detectChanges();
+  }
+
+  abrirDesinstalacaoForcada(): void {
+    this.revoWizardOpen = true;
+    this.revoForcedMode = true;
+    this.revoTarget = null;
+    this.revoForcedName = '';
+    this.revoForcedLocation = '';
+    this.revoStage = 'config';
+    this.revoScanMode = 'advanced';
+    this.revoSkipBuiltin = true;
+    this.revoProgress = 0;
+    this.revoProgressMsg = '';
+    this.revoLogs = [];
+    this.revoError = '';
+    this.revoScanResult = null;
+    this.revoCleanupResult = null;
+    this.cdr.detectChanges();
+  }
+
+  fecharAssistenteRevo(): void {
+    if (this.revoStage === 'scanning' || this.revoStage === 'cleaning') return;
+    this.revoWizardOpen = false;
+    this.cdr.detectChanges();
+  }
+
+  iniciarPipelineRevo(): void {
+    const targetName = this.revoForcedMode ? this.revoForcedName.trim() : (this.revoTarget?.name || '');
+    if (!targetName) {
+      this.toast.warning('Nome obrigatório', 'Informe o nome exato do programa para varredura.');
+      return;
+    }
+
+    this.revoStage = 'scanning';
+    this.revoProgress = 4;
+    this.revoProgressMsg = 'Iniciando pipeline de desinstalação (Fases 1–4)...';
+    this.revoLogs = [];
+    this.revoError = '';
+    this.revoScanResult = null;
+    this.revoCleanupResult = null;
+    this.cdr.detectChanges();
+
+    const payload = this.revoForcedMode
+      ? {
+          name: targetName,
+          install_location: this.revoForcedLocation.trim(),
+          scan_mode: this.revoScanMode,
+          create_restore_point: this.revoCreateRestorePoint,
+          skip_builtin: true
+        }
+      : {
+          name: this.revoTarget!.name,
+          publisher: this.revoTarget!.publisher,
+          install_location: this.revoTarget!.install_location,
+          reg_key_path: this.revoTarget!.reg_key_path,
+          uninstall_string: this.revoTarget!.uninstall_string,
+          quiet_uninstall: this.revoTarget!.quiet_uninstall,
+          source: this.revoTarget!.source,
+          package_full_name: this.revoTarget!.package_full_name,
+          shared_location_apps: this.revoTarget!.shared_location_apps,
+          scan_mode: this.revoScanMode,
+          create_restore_point: this.revoCreateRestorePoint,
+          skip_builtin: this.revoSkipBuiltin
+        };
+
+    this.featuresService.startRevoUninstall(payload).subscribe({
+      next: (startRes) => {
+        this.jobPolling.pollJob<RevoScanResult>(startRes.data.job_id, 700, 'inventory').subscribe({
+          next: (job) => {
+            this.revoProgress = job.progress;
+            this.revoProgressMsg = job.message;
+            this.revoLogs = job.logs || [];
+            if (job.status === 'completed' && job.result) {
+              this.revoScanResult = job.result;
+              if (this.revoScanMode === 'builtin' || job.result.total_found === 0) {
+                this.revoStage = 'done';
+                this.carregarSoftwaresInstalados();
+              } else {
+                this.revoStage = 'review';
+              }
+            } else if (job.status === 'failed') {
+              this.revoError = job.error || 'Falha ao executar desinstalação.';
+              this.revoStage = 'config';
+            }
+            this.cdr.detectChanges();
+          },
+          error: (err) => {
+            this.revoError = err.error?.error?.message || 'Erro ao acompanhar job de desinstalação.';
+            this.revoStage = 'config';
+            this.cdr.detectChanges();
+          }
+        });
+      },
+      error: (err) => {
+        this.revoError = err.error?.error?.message || 'Falha ao iniciar desinstalação.';
+        this.revoStage = 'config';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  get totalSelectedLeftovers(): number {
+    if (!this.revoScanResult) return 0;
+    const reg = this.revoScanResult.registry_items.filter(i => i.selected).length;
+    const files = this.revoScanResult.file_items.filter(i => i.selected).length;
+    const lnk = this.revoScanResult.shortcut_items.filter(i => i.selected).length;
+    return reg + files + lnk;
+  }
+
+  toggleAllLeftovers(selected: boolean): void {
+    if (!this.revoScanResult) return;
+    this.revoScanResult.registry_items.forEach(i => (i.selected = selected));
+    this.revoScanResult.file_items.forEach(i => (i.selected = selected));
+    this.revoScanResult.shortcut_items.forEach(i => (i.selected = selected));
+    this.cdr.detectChanges();
+  }
+
+  executarLimpezaFase5(): void {
+    if (!this.revoScanResult) return;
+    this.revoStage = 'cleaning';
+    this.revoProgress = 10;
+    this.revoProgressMsg = 'Fase 5/5: Criando backup (.reg) e removendo rastros selecionados...';
+    this.cdr.detectChanges();
+
+    this.featuresService.executeRevoCleanup({
+      name: this.revoScanResult.name,
+      registry_items: this.revoScanResult.registry_items,
+      file_items: this.revoScanResult.file_items,
+      shortcut_items: this.revoScanResult.shortcut_items,
+      backup_registry: this.revoBackupRegistry,
+      use_recycle_bin: this.revoUseRecycleBin
+    }).subscribe({
+      next: (startRes) => {
+        this.jobPolling.pollJob<RevoCleanupResult>(startRes.data.job_id, 600, 'inventory').subscribe({
+          next: (job) => {
+            this.revoProgress = job.progress;
+            this.revoProgressMsg = job.message;
+            if (job.logs && job.logs.length > 0) {
+              this.revoLogs = [...this.revoLogs, ...job.logs.filter(l => !this.revoLogs.some(x => x.text === l.text && x.time === l.time))];
+            }
+            if (job.status === 'completed' && job.result) {
+              this.revoCleanupResult = job.result;
+              this.revoStage = 'done';
+              this.toast.success('Desinstalação concluída', job.result.message);
+              this.carregarSoftwaresInstalados();
+            } else if (job.status === 'failed') {
+              this.revoError = job.error || 'Falha na remoção de rastros.';
+              this.revoStage = 'review';
+            }
+            this.cdr.detectChanges();
+          },
+          error: (err) => {
+            this.revoError = err.error?.error?.message || 'Erro ao limpar rastros.';
+            this.revoStage = 'review';
+            this.cdr.detectChanges();
+          }
+        });
+      },
+      error: (err) => {
+        this.revoError = err.error?.error?.message || 'Falha ao iniciar limpeza de rastros.';
+        this.revoStage = 'review';
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   desinstalarSoftware(app: InstalledSoftwareItem, deep: boolean): void {
@@ -309,6 +558,121 @@ export class InventorySoftwaresComponent implements OnInit {
             });
           }
         });
+    });
+  }
+
+  // --- IMPLANTAÇÃO / PROVISIONAMENTO ---
+  carregarPerfisProvisionamento(): void {
+    this.loadingProvProfiles = true;
+    this.provError = '';
+    this.cdr.detectChanges();
+    this.featuresService.getProvisioningProfiles()
+      .pipe(finalize(() => { this.loadingProvProfiles = false; this.cdr.detectChanges(); }))
+      .subscribe({
+        next: (res) => {
+          this.provConfig = res.data.profiles;
+          this.provNetwork = res.data.network;
+          for (const it of this.provConfig.padrao.itens) {
+            if (this.provPadraoSelected[it.id] === undefined) {
+              this.provPadraoSelected[it.id] = it.selecionado !== false;
+            }
+          }
+          for (const dep of this.provConfig.departamentos) {
+            for (const it of dep.itens) {
+              if (this.provDeptItemsSelected[it.id] === undefined) {
+                this.provDeptItemsSelected[it.id] = it.selecionado !== false;
+              }
+            }
+          }
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          this.provError = err.error?.error?.message || 'Não foi possível carregar perfis.json.';
+          this.cdr.detectChanges();
+        }
+      });
+  }
+
+  selecionarDepartamento(deptId: string): void {
+    this.provDeptSelected = deptId;
+    this.cdr.detectChanges();
+  }
+
+  atualizarSelecaoProv(): void {
+    this.cdr.detectChanges();
+  }
+
+  get selectedDepartmentConfig(): ProvisioningDepartment | null {
+    if (!this.provConfig || this.provDeptSelected === 'nenhum') return null;
+    return this.provConfig.departamentos.find(d => d.id === this.provDeptSelected) || null;
+  }
+
+  get totalProvisioningSelected(): number {
+    if (!this.provConfig) return 0;
+    let count = this.provConfig.padrao.itens.filter(i => this.provPadraoSelected[i.id]).length;
+    const dep = this.selectedDepartmentConfig;
+    if (dep) {
+      count += dep.itens.filter(i => this.provDeptItemsSelected[i.id]).length;
+    }
+    return count;
+  }
+
+  iniciarProvisionamento(): void {
+    if (!this.provConfig || this.runningProvisioning) return;
+    const padrao_ids = this.provConfig.padrao.itens
+      .filter(i => this.provPadraoSelected[i.id])
+      .map(i => i.id);
+    const dep = this.selectedDepartmentConfig;
+    const departamento_ids = dep
+      ? dep.itens.filter(i => this.provDeptItemsSelected[i.id]).map(i => i.id)
+      : [];
+
+    if (padrao_ids.length + departamento_ids.length === 0) {
+      this.toast.warning('Seleção vazia', 'Selecione ao menos um software para iniciar a implantação.');
+      return;
+    }
+
+    this.runningProvisioning = true;
+    this.provProgress = 2;
+    this.provProgressMsg = 'Iniciando implantação de softwares...';
+    this.provLogs = [];
+    this.provResult = null;
+    this.provError = '';
+    this.cdr.detectChanges();
+
+    this.featuresService.startProvisioning({
+      padrao_ids,
+      departamento: this.provDeptSelected,
+      departamento_ids
+    }).subscribe({
+      next: (startRes) => {
+        this.jobPolling.pollJob<ProvisioningRunResult>(startRes.data.job_id, 900, 'inventory')
+          .pipe(finalize(() => { this.runningProvisioning = false; this.cdr.detectChanges(); }))
+          .subscribe({
+            next: (job) => {
+              this.provProgress = job.progress;
+              this.provProgressMsg = job.message;
+              this.provLogs = job.logs || [];
+              if (job.status === 'completed' && job.result) {
+                this.provResult = job.result;
+                this.toast.success('Implantação concluída', job.result.message);
+                this.carregarSoftwaresInstalados();
+              } else if (job.status === 'failed') {
+                this.provError = job.error || 'Falha durante o provisionamento.';
+              }
+              this.cdr.detectChanges();
+            },
+            error: (err) => {
+              this.provError = err.error?.error?.message || 'Erro ao acompanhar implantação.';
+              this.cdr.detectChanges();
+            }
+          });
+      },
+      error: (err) => {
+        this.runningProvisioning = false;
+        this.provError = err.error?.error?.message || 'Falha ao iniciar implantação.';
+        this.cdr.detectChanges();
+      }
     });
   }
 
