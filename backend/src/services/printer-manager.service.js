@@ -446,6 +446,36 @@ class PrinterManagerService {
     return created;
   }
 
+  async updateRegisteredSharedPrinter(id, { name, ip, lastShareName }) {
+    const list = await this.listRegisteredSharedPrinters();
+    const existing = list.find((item) => item.id === id);
+    if (!existing) {
+      const err = new Error('Impressora compartilhada cadastrada não encontrada.');
+      err.status = 404;
+      throw err;
+    }
+
+    const cleanIp = this._validateIpOrHost(ip);
+    const duplicate = list.find(
+      (item) => item.id !== id && item.ip.toLowerCase() === cleanIp.toLowerCase()
+    );
+    if (duplicate) {
+      const err = new Error(`Já existe outra impressora cadastrada com o IP ${cleanIp}.`);
+      err.status = 400;
+      throw err;
+    }
+
+    existing.name = String(name || '').trim() || `Impressora (${cleanIp})`;
+    existing.ip = cleanIp;
+    if (lastShareName !== undefined) {
+      existing.lastShareName = String(lastShareName || '').trim() || null;
+    }
+    existing.updatedAt = formatLocalDateTime();
+
+    await this._saveRegisteredSharedPrinters(list);
+    return existing;
+  }
+
   async removeRegisteredSharedPrinter(id) {
     const list = await this.listRegisteredSharedPrinters();
     const filtered = list.filter((item) => item.id !== id);

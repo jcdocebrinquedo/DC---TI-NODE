@@ -14,10 +14,11 @@ function dataDir() {
   return base;
 }
 
-/** Diretório padrão das Ordens de Serviço (Documentos do técnico). */
+const DEFAULT_NETWORK_OS_DIR = '\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\T.I\\Drivers impressoras\\OS';
+
+/** Diretório padrão das Ordens de Serviço (compartilhamento de rede da TI). */
 function serviceOrdersDir() {
-  const dir = process.env.DCTI_OS_DIR ||
-    path.join(os.homedir(), 'Documents', 'DC-TI', 'Ordens de Servico');
+  const dir = process.env.DCTI_OS_DIR || DEFAULT_NETWORK_OS_DIR;
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }

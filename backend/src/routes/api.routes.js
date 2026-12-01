@@ -527,13 +527,21 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
   });
 
   // Abre arquivo ou pasta no explorer do Windows
-  router.post('/service-order/open-file', (req, res) => {
+  router.post('/service-order/open-file', async (req, res) => {
     const targetPath = (req.body?.path || '').trim();
-    if (!targetPath || !fs.existsSync(targetPath)) {
+    if (!targetPath) {
       return res.status(404).json({ ok: false, error: { message: 'Arquivo ou pasta não encontrado no disco.' } });
     }
 
     try {
+      const { ensureKryptoShareConnection, KRYPTO_SHARE_PATH } = require('../utils/network-share');
+      if (targetPath.toLowerCase().startsWith(KRYPTO_SHARE_PATH.toLowerCase())) {
+        await ensureKryptoShareConnection();
+      }
+      if (!fs.existsSync(targetPath)) {
+        return res.status(404).json({ ok: false, error: { message: 'Arquivo ou pasta não encontrado no disco.' } });
+      }
+
       const isDir = fs.statSync(targetPath).isDirectory();
       if (isDir) {
         const p = spawn('explorer.exe', [targetPath], { detached: true, stdio: 'ignore' });
@@ -549,10 +557,14 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
   });
 
   // Abre a pasta de Ordens de Serviço
-  router.post('/service-order/open-folder', (req, res) => {
-    const { serviceOrdersDir } = require('../utils/paths');
-    const folder = serviceOrdersDir();
+  router.post('/service-order/open-folder', async (req, res) => {
     try {
+      const { ensureKryptoShareConnection, KRYPTO_SHARE_PATH } = require('../utils/network-share');
+      if (!process.env.DCTI_OS_DIR || process.env.DCTI_OS_DIR.toLowerCase().startsWith(KRYPTO_SHARE_PATH.toLowerCase())) {
+        await ensureKryptoShareConnection();
+      }
+      const { serviceOrdersDir } = require('../utils/paths');
+      const folder = serviceOrdersDir();
       const p = spawn('explorer.exe', [folder], { detached: true, stdio: 'ignore' });
       p.unref();
       res.json({ ok: true, data: { folder } });
@@ -983,6 +995,15 @@ function createApiRouter(bridge, diagnosticService, cleanupService, repairServic
     try {
       const created = await printerManagerService.registerSharedPrinter(req.body || {});
       res.json({ ok: true, data: created });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.put('/printers/shared/:id', async (req, res, next) => {
+    try {
+      const updated = await printerManagerService.updateRegisteredSharedPrinter(req.params.id, req.body || {});
+      res.json({ ok: true, data: updated });
     } catch (e) {
       next(e);
     }

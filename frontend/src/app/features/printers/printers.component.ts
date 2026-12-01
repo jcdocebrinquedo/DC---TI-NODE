@@ -45,6 +45,13 @@ export class PrintersComponent implements OnInit, OnDestroy {
   newSharedName = '';
   newSharedIp = '';
 
+  // Edição inline de impressora compartilhada cadastrada
+  editingSharedId: string | null = null;
+  editSharedName = '';
+  editSharedIp = '';
+  editSharedShareName = '';
+  loadingEditShared = false;
+
   loadingCatalog = false;
   loadingPrinters = false;
   loadingSharedList = false;
@@ -357,6 +364,52 @@ export class PrintersComponent implements OnInit, OnDestroy {
         error: (err) => {
           const msg = err?.error?.error?.message || `Falha ao conectar em \\\\${ip}.`;
           this.toast.error(msg);
+        }
+      });
+  }
+
+  iniciarEdicaoCompartilhada(item: RegisteredSharedPrinter): void {
+    this.editingSharedId = item.id;
+    this.editSharedName = item.name || '';
+    this.editSharedIp = item.ip || '';
+    this.editSharedShareName = item.lastShareName || '';
+  }
+
+  cancelarEdicaoCompartilhada(): void {
+    this.editingSharedId = null;
+    this.editSharedName = '';
+    this.editSharedIp = '';
+    this.editSharedShareName = '';
+  }
+
+  salvarEdicaoCompartilhada(item: RegisteredSharedPrinter): void {
+    const ip = this.editSharedIp.trim();
+    if (!ip) {
+      this.toast.warning('Informe o endereço IP da impressora compartilhada.');
+      return;
+    }
+
+    this.loadingEditShared = true;
+    this.printersService
+      .updateRegisteredSharedPrinter(item.id, {
+        name: this.editSharedName.trim(),
+        ip,
+        lastShareName: this.editSharedShareName.trim() || null
+      })
+      .pipe(
+        finalize(() => {
+          this.loadingEditShared = false;
+          this.cdr.detectChanges();
+        })
+      )
+      .subscribe({
+        next: (res) => {
+          this.toast.success(`Impressora '${res.data.name}' atualizada.`);
+          this.cancelarEdicaoCompartilhada();
+          this.carregarImpressorasCompartilhadas();
+        },
+        error: (err) => {
+          this.toast.error(err?.error?.error?.message || 'Erro ao atualizar impressora cadastrada.');
         }
       });
   }

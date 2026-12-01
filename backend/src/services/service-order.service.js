@@ -5,6 +5,7 @@ const path = require('node:path');
 const docx = require('docx');
 const PDFDocument = require('pdfkit');
 const { serviceOrdersDir, dataDir, BACKEND_ROOT } = require('../utils/paths');
+const { ensureKryptoShareConnection, KRYPTO_SHARE_PATH } = require('../utils/network-share');
 const { formatLocalDateTime, localTimestampSlug, localDateFolder } = require('../utils/local-date');
 const { validationError } = require('../utils/app-error');
 
@@ -112,6 +113,9 @@ class ServiceOrderService {
     const orderId = `OS-${safeStation}-${slug}`;
 
     const dateFolder = localDateFolder();
+    if (!process.env.DCTI_OS_DIR || process.env.DCTI_OS_DIR.toLowerCase().startsWith(KRYPTO_SHARE_PATH.toLowerCase())) {
+      await ensureKryptoShareConnection();
+    }
     const baseDir = path.join(serviceOrdersDir(), dateFolder, orderId);
     fs.mkdirSync(baseDir, { recursive: true });
 
@@ -521,7 +525,7 @@ class ServiceOrderService {
       const writeStream = fs.createWriteStream(filePath);
       doc.pipe(writeStream);
 
-      // Cores do tema corporativo
+      // Paleta corporativa moderna
       const primaryColor = '#1e3a8a';
       const secondaryColor = '#2563eb';
       const textColor = '#0f172a';
@@ -529,146 +533,216 @@ class ServiceOrderService {
       const lightBg = '#f8fafc';
       const borderColor = '#e2e8f0';
 
+      const pageWidth = 595.28;
       const left = 40;
       const right = 555;
       const contentWidth = right - left;
 
-      // 1. Cabeçalho com Logo
-      let headerY = 40;
+      const drawTopAccent = () => {
+        doc.rect(0, 0, pageWidth, 5).fill(primaryColor);
+      };
+
+      const drawFooter = () => {
+        doc.strokeColor(borderColor).lineWidth(0.75)
+          .moveTo(left, 782).lineTo(right, 782).stroke();
+        doc.font('Helvetica-Oblique').fontSize(7.5).fillColor('#94a3b8')
+          .text(
+            'Documento técnico de controle interno de TI — Gerado automaticamente pelo DC-TI Corporate Support Engine.',
+            left,
+            790,
+            { width: contentWidth, align: 'center' }
+          );
+      };
+
+      const drawSectionTitle = (title, y) => {
+        doc.roundedRect(left, y + 1, 3.5, 12, 1.5).fill(secondaryColor);
+        doc.font('Helvetica-Bold').fontSize(10.5).fillColor(primaryColor)
+          .text(title, left + 10, y);
+        return y + 18;
+      };
+
+      drawTopAccent();
+
+      // 1. Cabeçalho com Logo (contida em caixa segura para nunca sobrepor a linha divisória)
+      const headerY = 32;
       if (this.logoPath && fs.existsSync(this.logoPath)) {
         try {
           const imgBuffer = fs.readFileSync(this.logoPath);
-          doc.image(imgBuffer, left, headerY, { width: 110 });
+          doc.image(imgBuffer, left, headerY, { fit: [110, 56], valign: 'center' });
         } catch (e) {
           console.error('[ServiceOrder] Falha ao renderizar logo no PDF:', e.message);
         }
       }
 
-      // Título e Subtítulo alinhados à direita / topo
-      doc.font('Helvetica-Bold')
-        .fontSize(16)
-        .fillColor(primaryColor)
-        .text('ORDEM DE SERVIÇO INTERNA', 165, headerY + 8, { align: 'right', width: contentWidth - 125 });
+      // Título e Subtítulo alinhados à direita
+      const titleBoxX = left + 125;
+      const titleBoxW = contentWidth - 125;
 
       doc.font('Helvetica-Bold')
-        .fontSize(9)
+        .fontSize(16.5)
+        .fillColor(primaryColor)
+        .text('ORDEM DE SERVIÇO INTERNA', titleBoxX, headerY + 4, { align: 'right', width: titleBoxW });
+
+      doc.font('Helvetica-Bold')
+        .fontSize(8.5)
         .fillColor(secondaryColor)
-        .text('DEPARTAMENTO CORPORATIVO DE TI', 165, headerY + 28, { align: 'right', width: contentWidth - 125 });
+        .text('DEPARTAMENTO CORPORATIVO DE TI', titleBoxX, headerY + 25, { align: 'right', width: titleBoxW });
 
       doc.font('Helvetica')
         .fontSize(8)
         .fillColor(mutedText)
-        .text(`Protocolo: ${orderId}  |  Emissão: ${nowFormatted}`, 165, headerY + 42, { align: 'right', width: contentWidth - 125 });
+        .text(`Protocolo: ${orderId}  •  Emissão: ${nowFormatted}`, titleBoxX, headerY + 39, { align: 'right', width: titleBoxW });
 
-      // Linha divisória horizontal
-      let currentY = 105;
+      // Linha divisória horizontal bem abaixo do logo e do bloco de título
+      let currentY = 102;
       doc.strokeColor(secondaryColor).lineWidth(1.5).moveTo(left, currentY).lineTo(right, currentY).stroke();
-      currentY += 15;
+      currentY += 16;
 
-      // 2. Tabela de Metadados / Informações
-      const metaBoxHeight = user ? 64 : 48;
-      doc.roundedRect(left, currentY, contentWidth, metaBoxHeight, 4).fillAndStroke(lightBg, borderColor);
+      // 2. Cartão de Metadados / Informações do Atendimento (grid 2 colunas com altura dinâmica)
+      const colGap = 16;
+      const cardPadX = 14;
+      const cardPadY = 10;
+      const colWidth = (contentWidth - cardPadX * 2 - colGap) / 2;
+      const col1X = left + cardPadX;
+      const col2X = col1X + colWidth + colGap;
 
-      doc.fillColor(textColor).fontSize(9);
-
-      // Coluna 1
-      doc.font('Helvetica-Bold').text('Estação (Hostname): ', left + 14, currentY + 10, { continued: true })
-        .font('Helvetica').text(station);
-
-      doc.font('Helvetica-Bold').text('Técnico Responsável: ', left + 14, currentY + 26, { continued: true })
-        .font('Helvetica').text(tech);
-
+      const metaRows = [
+        [
+          { label: 'ESTAÇÃO (HOSTNAME)', value: station },
+          { label: 'PROTOCOLO INTERNO', value: orderId }
+        ],
+        [
+          { label: 'TÉCNICO RESPONSÁVEL', value: tech },
+          { label: 'DATA/HORA LOCAL', value: nowFormatted }
+        ]
+      ];
       if (user) {
-        doc.font('Helvetica-Bold').text('Usuário Solicitante: ', left + 14, currentY + 42, { continued: true })
-          .font('Helvetica').text(user);
+        metaRows.push([{ label: 'USUÁRIO SOLICITANTE', value: user, fullWidth: true }]);
       }
 
-      // Coluna 2
-      const col2Left = left + (contentWidth / 2) + 10;
-      doc.font('Helvetica-Bold').text('Protocolo Interno: ', col2Left, currentY + 10, { continued: true })
-        .font('Helvetica').text(orderId);
+      const rowHeights = metaRows.map(row => {
+        let maxH = 0;
+        for (const field of row) {
+          const w = field.fullWidth ? contentWidth - cardPadX * 2 : colWidth;
+          const valH = doc.font('Helvetica-Bold').fontSize(9.5).heightOfString(field.value || '—', { width: w });
+          maxH = Math.max(maxH, 11 + valH);
+        }
+        return maxH;
+      });
 
-      doc.font('Helvetica-Bold').text('Data/Hora Local: ', col2Left, currentY + 26, { continued: true })
-        .font('Helvetica').text(nowFormatted);
+      const rowGap = 12;
+      const metaBoxHeight = cardPadY * 2 + rowHeights.reduce((a, b) => a + b, 0) + rowGap * (metaRows.length - 1);
 
-      currentY += metaBoxHeight + 15;
+      doc.roundedRect(left, currentY, contentWidth, metaBoxHeight, 6).fillAndStroke(lightBg, borderColor);
 
-      // 3. Síntese Técnica da IA (se houver)
+      let rowY = currentY + cardPadY;
+      metaRows.forEach((row, rIdx) => {
+        row.forEach((field, cIdx) => {
+          const x = cIdx === 0 ? col1X : col2X;
+          const w = field.fullWidth ? contentWidth - cardPadX * 2 : colWidth;
+          doc.font('Helvetica-Bold').fontSize(7).fillColor(mutedText)
+            .text(field.label, x, rowY, { width: w });
+          doc.font('Helvetica-Bold').fontSize(9.5).fillColor(textColor)
+            .text(field.value || '—', x, rowY + 10, { width: w });
+        });
+
+        rowY += rowHeights[rIdx];
+        if (rIdx < metaRows.length - 1) {
+          const dividerY = rowY + rowGap / 2;
+          doc.strokeColor(borderColor).lineWidth(0.5)
+            .moveTo(col1X, dividerY).lineTo(right - cardPadX, dividerY).stroke();
+          rowY += rowGap;
+        }
+      });
+
+      currentY += metaBoxHeight + 18;
+
+      // 3. Síntese Executiva da IA (se houver)
       if (summary) {
-        doc.font('Helvetica-Bold').fontSize(11).fillColor(primaryColor).text('SÍNTESE EXECUTIVA DO ATENDIMENTO (IA)', left, currentY);
-        currentY += 16;
+        currentY = drawSectionTitle('SÍNTESE EXECUTIVA DO ATENDIMENTO (IA)', currentY);
 
         const summaryBoxY = currentY;
-        const summaryTextY = currentY + 8;
-        const textHeight = doc.font('Helvetica').fontSize(9).heightOfString(summary, { width: contentWidth - 24 });
-        const boxHeight = Math.max(textHeight + 16, 36);
+        const summaryTextY = currentY + 10;
+        const textHeight = doc.font('Helvetica').fontSize(9)
+          .heightOfString(summary, { width: contentWidth - 28, lineGap: 2.5 });
+        const boxHeight = Math.max(textHeight + 20, 40);
 
-        // Fundo azul suave com barra lateral azul intensa
-        doc.roundedRect(left, summaryBoxY, contentWidth, boxHeight, 4).fillAndStroke('#eff6ff', '#bfdbfe');
-        doc.rect(left, summaryBoxY, 4, boxHeight).fill('#3b82f6');
+        // Fundo azul suave com borda e barra lateral recortada dentro dos cantos arredondados
+        doc.roundedRect(left, summaryBoxY, contentWidth, boxHeight, 6).fillAndStroke('#eff6ff', '#bfdbfe');
+        doc.save();
+        doc.roundedRect(left, summaryBoxY, contentWidth, boxHeight, 6).clip();
+        doc.rect(left, summaryBoxY, 4, boxHeight).fill(secondaryColor);
+        doc.restore();
 
         doc.fillColor('#1e293b').font('Helvetica').fontSize(9)
-          .text(summary, left + 14, summaryTextY, { width: contentWidth - 24 });
+          .text(summary, left + 16, summaryTextY, { width: contentWidth - 28, lineGap: 2.5 });
 
-        currentY = summaryBoxY + boxHeight + 18;
+        currentY = summaryBoxY + boxHeight + 20;
       }
 
       // 4. Ações e Procedimentos Executados
-      doc.font('Helvetica-Bold').fontSize(11).fillColor(primaryColor).text('AÇÕES E PROCEDIMENTOS EXECUTADOS', left, currentY);
-      currentY += 16;
+      currentY = drawSectionTitle('AÇÕES E PROCEDIMENTOS EXECUTADOS', currentY);
 
-      // Cabeçalho da Lista de Ações
-      const tableHeaderHeight = 20;
-      doc.rect(left, currentY, contentWidth, tableHeaderHeight).fill(secondaryColor);
-      doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5);
-      doc.text('ITEM', left + 10, currentY + 5, { width: 35, align: 'center' });
-      doc.text('DESCRIÇÃO TÉCNICA DA AÇÃO REALIZADA', left + 55, currentY + 5, { width: contentWidth - 65 });
-      currentY += tableHeaderHeight;
+      const drawTableHeader = (y, isContinuation = false) => {
+        const tableHeaderHeight = 24;
+        doc.rect(left, y, contentWidth, tableHeaderHeight).fill(primaryColor);
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5);
+        doc.text('ITEM', left + 10, y + 7.5, { width: 35, align: 'center' });
+        doc.text(
+          isContinuation ? 'DESCRIÇÃO TÉCNICA DA AÇÃO REALIZADA (CONT.)' : 'DESCRIÇÃO TÉCNICA DA AÇÃO REALIZADA',
+          left + 55,
+          y + 7.5,
+          { width: contentWidth - 65 }
+        );
+        return y + tableHeaderHeight;
+      };
+
+      currentY = drawTableHeader(currentY, false);
 
       // Itens
       actions.forEach((act, idx) => {
         const itemNumber = String(idx + 1).padStart(2, '0');
         const text = act.trim();
-        const textHeight = doc.font('Helvetica').fontSize(8.5).heightOfString(text, { width: contentWidth - 70 });
-        const rowHeight = Math.max(textHeight + 10, 22);
+        const textHeight = doc.font('Helvetica').fontSize(8.5)
+          .heightOfString(text, { width: contentWidth - 72, lineGap: 2 });
+        const rowHeight = Math.max(textHeight + 14, 26);
 
         // Quebra de página caso necessário
-        if (currentY + rowHeight > 730) {
+        if (currentY + rowHeight > 745) {
+          drawFooter();
           doc.addPage();
-          currentY = 40;
-          doc.rect(left, currentY, contentWidth, tableHeaderHeight).fill(secondaryColor);
-          doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8.5);
-          doc.text('ITEM', left + 10, currentY + 5, { width: 35, align: 'center' });
-          doc.text('DESCRIÇÃO TÉCNICA DA AÇÃO REALIZADA (CONT.)', left + 55, currentY + 5, { width: contentWidth - 65 });
-          currentY += tableHeaderHeight;
+          drawTopAccent();
+          currentY = drawTableHeader(40, true);
         }
 
-        const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        const bg = idx % 2 === 0 ? '#ffffff' : lightBg;
         doc.rect(left, currentY, contentWidth, rowHeight).fillAndStroke(bg, borderColor);
 
-        doc.fillColor(primaryColor).font('Helvetica-Bold').fontSize(8.5)
-          .text(itemNumber, left + 10, currentY + 6, { width: 35, align: 'center' });
+        doc.fillColor(secondaryColor).font('Helvetica-Bold').fontSize(8.5)
+          .text(itemNumber, left + 10, currentY + 7.5, { width: 35, align: 'center' });
 
         doc.fillColor(textColor).font('Helvetica').fontSize(8.5)
-          .text(text, left + 55, currentY + 6, { width: contentWidth - 70 });
+          .text(text, left + 55, currentY + 7.5, { width: contentWidth - 72, lineGap: 2 });
 
         currentY += rowHeight;
       });
 
-      currentY += 30;
+      currentY += 34;
 
       // 5. Bloco de Assinaturas (verifica espaço na página)
-      if (currentY + 80 > 760) {
+      if (currentY + 70 > 765) {
+        drawFooter();
         doc.addPage();
-        currentY = 50;
+        drawTopAccent();
+        currentY = 54;
       }
 
-      const sigWidth = 200;
+      const sigWidth = 205;
       const sig1X = left + 20;
       const sig2X = right - sigWidth - 20;
 
       // Linhas de assinatura
-      doc.strokeColor('#94a3b8').lineWidth(1)
+      doc.strokeColor('#cbd5e1').lineWidth(1)
         .moveTo(sig1X, currentY).lineTo(sig1X + sigWidth, currentY).stroke()
         .moveTo(sig2X, currentY).lineTo(sig2X + sigWidth, currentY).stroke();
 
@@ -677,17 +751,12 @@ class ServiceOrderService {
         .text('Técnico de Suporte', sig1X, currentY, { width: sigWidth, align: 'center' })
         .text('Usuário / Responsável', sig2X, currentY, { width: sigWidth, align: 'center' });
 
-      currentY += 12;
+      currentY += 13;
       doc.font('Helvetica').fontSize(8).fillColor(mutedText)
         .text(tech, sig1X, currentY, { width: sigWidth, align: 'center' })
         .text(user || station, sig2X, currentY, { width: sigWidth, align: 'center' });
 
-      // Rodapé
-      doc.font('Helvetica-Oblique').fontSize(7.5).fillColor('#94a3b8')
-        .text('Documento técnico de controle interno de TI — Gerado automaticamente pelo DC-TI Corporate Support Engine.', left, 780, {
-          width: contentWidth,
-          align: 'center'
-        });
+      drawFooter();
 
       doc.end();
 

@@ -133,6 +133,16 @@ export class PrintersService {
     return this.http.post<{ ok: boolean; data: RegisteredSharedPrinter }>(`${this.apiBase}/shared`, payload);
   }
 
+  updateRegisteredSharedPrinter(
+    id: string,
+    payload: { name: string; ip: string; lastShareName?: string | null }
+  ): Observable<{ ok: boolean; data: RegisteredSharedPrinter }> {
+    return this.http.put<{ ok: boolean; data: RegisteredSharedPrinter }>(
+      `${this.apiBase}/shared/${encodeURIComponent(id)}`,
+      payload
+    );
+  }
+
   removeRegisteredSharedPrinter(id: string): Observable<{ ok: boolean; data: { removed: boolean } }> {
     return this.http.delete<{ ok: boolean; data: { removed: boolean } }>(`${this.apiBase}/shared/${encodeURIComponent(id)}`);
   }

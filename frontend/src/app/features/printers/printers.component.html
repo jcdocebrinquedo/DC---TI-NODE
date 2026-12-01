@@ -333,30 +333,90 @@
           </thead>
           <tbody>
             <tr *ngFor="let item of sharedPrinters">
-              <td class="font-bold">{{ item.name }}</td>
-              <td class="font-mono">\\{{ item.ip }}</td>
-              <td class="font-mono">{{ item.lastShareName || '—' }}</td>
-              <td>{{ item.lastConnectedAt || 'Nunca conectada' }}</td>
-              <td class="col-actions">
-                <div class="table-actions">
-                  <button
-                    type="button"
-                    class="btn-primary btn-sm"
-                    (click)="conectarImpressoraPorIp(item.ip, item.id)"
-                    [disabled]="loadingConnectKey !== null">
-                    <mat-progress-spinner *ngIf="loadingConnectKey === item.id" mode="indeterminate" diameter="12"></mat-progress-spinner>
-                    <mat-icon *ngIf="loadingConnectKey !== item.id">download</mat-icon>
-                    <span>{{ loadingConnectKey === item.id ? 'Instalando...' : 'Conectar e Instalar' }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-outline btn-sm"
-                    (click)="removerImpressoraCadastrada(item)"
-                    [disabled]="loadingConnectKey !== null">
-                    <mat-icon>delete_outline</mat-icon>
-                  </button>
-                </div>
-              </td>
+              <ng-container *ngIf="editingSharedId !== item.id; else editSharedRow">
+                <td class="font-bold">{{ item.name }}</td>
+                <td class="font-mono">\\{{ item.ip }}</td>
+                <td class="font-mono">{{ item.lastShareName || '—' }}</td>
+                <td>{{ item.lastConnectedAt || 'Nunca conectada' }}</td>
+                <td class="col-actions">
+                  <div class="table-actions">
+                    <button
+                      type="button"
+                      class="btn-primary btn-sm"
+                      (click)="conectarImpressoraPorIp(item.ip, item.id)"
+                      [disabled]="loadingConnectKey !== null || loadingEditShared">
+                      <mat-progress-spinner *ngIf="loadingConnectKey === item.id" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                      <mat-icon *ngIf="loadingConnectKey !== item.id">download</mat-icon>
+                      <span>{{ loadingConnectKey === item.id ? 'Instalando...' : 'Conectar e Instalar' }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-outline btn-sm"
+                      title="Editar impressora"
+                      (click)="iniciarEdicaoCompartilhada(item)"
+                      [disabled]="loadingConnectKey !== null || loadingEditShared">
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-outline btn-sm"
+                      title="Remover impressora"
+                      (click)="removerImpressoraCadastrada(item)"
+                      [disabled]="loadingConnectKey !== null || loadingEditShared">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </div>
+                </td>
+              </ng-container>
+
+              <ng-template #editSharedRow>
+                <td>
+                  <input
+                    type="text"
+                    class="field-input field-input-sm"
+                    [(ngModel)]="editSharedName"
+                    placeholder="Nome / Setor"
+                    [disabled]="loadingEditShared" />
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    class="field-input field-input-sm font-mono"
+                    [(ngModel)]="editSharedIp"
+                    placeholder="Ex.: 192.168.13.216"
+                    [disabled]="loadingEditShared" />
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    class="field-input field-input-sm font-mono"
+                    [(ngModel)]="editSharedShareName"
+                    placeholder="Nome do compartilhamento"
+                    [disabled]="loadingEditShared" />
+                </td>
+                <td>{{ item.lastConnectedAt || 'Nunca conectada' }}</td>
+                <td class="col-actions">
+                  <div class="table-actions">
+                    <button
+                      type="button"
+                      class="btn-primary btn-sm"
+                      (click)="salvarEdicaoCompartilhada(item)"
+                      [disabled]="loadingEditShared || !editSharedIp.trim()">
+                      <mat-progress-spinner *ngIf="loadingEditShared" mode="indeterminate" diameter="12"></mat-progress-spinner>
+                      <mat-icon *ngIf="!loadingEditShared">check</mat-icon>
+                      <span>{{ loadingEditShared ? 'Salvando...' : 'Salvar' }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-outline btn-sm"
+                      (click)="cancelarEdicaoCompartilhada()"
+                      [disabled]="loadingEditShared">
+                      <mat-icon>close</mat-icon>
+                      <span>Cancelar</span>
+                    </button>
+                  </div>
+                </td>
+              </ng-template>
             </tr>
           </tbody>
         </table>
