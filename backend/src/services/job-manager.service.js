@@ -72,13 +72,24 @@ class JobManagerService {
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
       const time = log.time || `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-      job.logs.push({
-        time,
-        level: log.level || 'info',
-        text: log.text.trim()
-      });
-      if (job.logs.length > 500) {
-        job.logs.splice(0, job.logs.length - 500);
+      const existingIdx = log.key ? job.logs.findIndex((entry) => entry.key === log.key) : -1;
+      if (existingIdx >= 0) {
+        job.logs[existingIdx] = {
+          key: log.key,
+          time,
+          level: log.level || 'info',
+          text: log.text.trim()
+        };
+      } else {
+        job.logs.push({
+          ...(log.key ? { key: log.key } : {}),
+          time,
+          level: log.level || 'info',
+          text: log.text.trim()
+        });
+        if (job.logs.length > 500) {
+          job.logs.splice(0, job.logs.length - 500);
+        }
       }
     }
     if (typeof eta_text === 'string') {

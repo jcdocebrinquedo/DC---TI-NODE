@@ -132,6 +132,7 @@ export class InventorySoftwaresComponent implements OnInit {
 
   ngOnInit(): void {
     this.preloader.stateChanged$.subscribe(() => {
+      this.hydrateOrLoadTab(this.activeTab);
       this.cdr.detectChanges();
     });
     this.hydrateOrLoadTab('inventory');
@@ -222,6 +223,7 @@ export class InventorySoftwaresComponent implements OnInit {
     const key = this.softwareKey(app);
     if (this.selectedSoftwareKeys.has(key)) this.selectedSoftwareKeys.delete(key);
     else this.selectedSoftwareKeys.add(key);
+    this.cdr.detectChanges();
   }
 
   get allFilteredSelected(): boolean {
@@ -236,6 +238,7 @@ export class InventorySoftwaresComponent implements OnInit {
     } else {
       list.forEach(s => this.selectedSoftwareKeys.add(this.softwareKey(s)));
     }
+    this.cdr.detectChanges();
   }
 
   get selectedSoftwareItems(): InstalledSoftwareItem[] {

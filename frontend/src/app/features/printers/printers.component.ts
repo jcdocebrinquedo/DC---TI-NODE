@@ -80,6 +80,7 @@ export class PrintersComponent implements OnInit, OnDestroy {
 
   setTab(tab: PrintersTab): void {
     this.activeTab = tab;
+    this.cdr.detectChanges();
   }
 
   ngOnDestroy(): void {

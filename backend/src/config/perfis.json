@@ -156,30 +156,13 @@
           "passos": [
             {
               "tipo": "run_process",
-              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\Setup\\Setup.exe",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Coreldraw-completo\\Corel_2024_DC-TI_Setup.exe",
+              "argumentos": [
+                "/SILENT",
+                "/SUPPRESSMSGBOXES",
+                "/NORESTART"
+              ],
               "timeout_min": 90
-            },
-            {
-              "tipo": "copy_file",
-              "origem": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\PASMUTILITY.dll",
-              "destino": "{temp}\\PASMUTILITY.dll",
-              "criar_pasta": true
-            },
-            {
-              "tipo": "copy_file",
-              "origem": "{temp}\\PASMUTILITY.dll",
-              "destino": "C:\\Program Files\\Corel\\PASMUtility\\v1\\PASMUTILITY.dll",
-              "criar_pasta": true
-            },
-            {
-              "tipo": "copy_file",
-              "origem": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Corel 2024 att 25.10\\Reg.reg",
-              "destino": "{temp}\\Reg.reg",
-              "criar_pasta": true
-            },
-            {
-              "tipo": "run_reg",
-              "caminho": "{temp}\\Reg.reg"
             }
           ]
         },
@@ -191,11 +174,37 @@
             {
               "tipo": "run_process",
               "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Adobe Photoshop 2026\\Instalador Photoshop 2026\\Adobe 2026\\Set-up.exe",
+              "argumentos": [
+                "--silent=1",
+                "--INSTALLLANGUAGE=pt_BR"
+              ],
+              "monitorar_progresso": "adobe",
               "timeout_min": 90
             },
             {
               "tipo": "run_powershell",
               "script": "netsh advfirewall firewall add rule name=\"Bloquear Saida - Adobe Photoshop 2026\" dir=out program=\"C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\photoshop.exe\" action=block\nnetsh advfirewall firewall add rule name=\"Bloquear Entrada - Adobe Photoshop 2026\" dir=in program=\"C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\photoshop.exe\" action=block"
+            }
+          ]
+        },
+        {
+          "id": "illustrator2026",
+          "nome": "Adobe Illustrator 2026",
+          "selecionado": true,
+          "passos": [
+            {
+              "tipo": "run_process",
+              "caminho": "\\\\192.168.13.10\\12-INFORMATICA\\01 - Programas\\MARKETING\\Adobe Illustrator 2026\\Instalador  Illustrator 2026\\Adobe 2026\\Set-up.exe",
+              "argumentos": [
+                "--silent=1",
+                "--INSTALLLANGUAGE=pt_BR"
+              ],
+              "monitorar_progresso": "adobe",
+              "timeout_min": 90
+            },
+            {
+              "tipo": "run_powershell",
+              "script": "$exe = 'C:\\Program Files\\Adobe\\Adobe Illustrator 2026\\Support Files\\Contents\\Windows\\Illustrator.exe'; if (-not (Test-Path $exe)) { $f = Get-ChildItem 'C:\\Program Files\\Adobe' -Filter 'Illustrator.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; if ($f) { $exe = $f.FullName } }; netsh advfirewall firewall add rule name=\"Bloquear Saida - Adobe Illustrator 2026\" dir=out program=\"$exe\" action=block; netsh advfirewall firewall add rule name=\"Bloquear Entrada - Adobe Illustrator 2026\" dir=in program=\"$exe\" action=block"
             }
           ]
         }

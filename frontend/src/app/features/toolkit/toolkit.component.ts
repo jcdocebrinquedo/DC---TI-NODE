@@ -111,6 +111,7 @@ export class ToolkitComponent implements OnInit {
     if (tab !== this.activeTab && this.isSubTabLoading(tab)) return;
     this.activeTab = tab;
     this.hydrateOrLoadTab(tab);
+    this.cdr.detectChanges();
   }
 
   private hydrateOrLoadTab(tab: ToolkitTab): void {
@@ -310,5 +311,6 @@ export class ToolkitComponent implements OnInit {
     if (step.done) {
       this.featuresService.logSessionAction(`Checklist executado: ${step.label}`).subscribe();
     }
+    this.cdr.detectChanges();
   }
 }

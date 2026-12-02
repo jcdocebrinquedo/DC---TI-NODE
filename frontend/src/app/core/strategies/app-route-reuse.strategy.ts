@@ -44,7 +44,17 @@ export class AppRouteReuseStrategy implements RouteReuseStrategy {
   retrieve(route: ActivatedRouteSnapshot): DetachedRouteHandle | null {
     const key = this.getRouteKey(route);
     if (!key) return null;
-    return this.storedHandles.get(key) ?? null;
+    const handle = this.storedHandles.get(key) ?? null;
+    const compRef = (handle as { componentRef?: { changeDetectorRef?: { markForCheck?: () => void; detectChanges?: () => void } } } | null)?.componentRef;
+    if (compRef?.changeDetectorRef) {
+      compRef.changeDetectorRef.markForCheck?.();
+      queueMicrotask(() => {
+        try {
+          compRef.changeDetectorRef?.detectChanges?.();
+        } catch {}
+      });
+    }
+    return handle;
   }
 
   shouldReuseRoute(future: ActivatedRouteSnapshot, curr: ActivatedRouteSnapshot): boolean {

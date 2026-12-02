@@ -1,5 +1,6 @@
 import { Component, OnInit, ChangeDetectorRef, HostListener } from '@angular/core';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { Router, NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter } from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -38,6 +39,7 @@ export class AppComponent implements OnInit {
     public tasks: BackgroundTasksService,
     private hostnameService: HostnameService,
     private toast: ToastService,
+    private router: Router,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -90,6 +92,9 @@ export class AppComponent implements OnInit {
     this.tasks.tasksChanged$.subscribe(() => {
       this.cdr.detectChanges();
     });
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.cdr.detectChanges();
+    });
   }
 
   private syncHostnameFromPreloader(): void {
@@ -112,10 +117,12 @@ export class AppComponent implements OnInit {
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen = !this.mobileMenuOpen;
+    this.cdr.detectChanges();
   }
 
   closeMobileMenu(): void {
     this.mobileMenuOpen = false;
+    this.cdr.detectChanges();
   }
 
   onNavClick(event: Event, key: string): void {
@@ -125,5 +132,6 @@ export class AppComponent implements OnInit {
       return;
     }
     this.mobileMenuOpen = false;
+    this.cdr.detectChanges();
   }
 }
